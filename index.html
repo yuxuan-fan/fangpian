@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>防骗演练场 — AI 扮演骗子，你来识破</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🛡 防骗演练场</div>
+  <div class="topbar-note">模拟演练 · 防骗教育 · 这里的“骗子”全部是 AI 扮演的</div>
+</header>
+
+<main class="container">
+  <!-- 首页 -->
+  <section id="homeView">
+    <div class="hero">
+      <h1>这个 Agent 的工作就是骗你</h1>
+      <p class="hero-sub">AI 扮演骗子，在模拟聊天里对你下套。你要识破、反问、挂断，演练结束出一份“防骗体检报告”。</p>
+      <div class="notice">
+        <strong>演练须知：</strong>这里的一切都是防骗教育演练，场景和话术均为模拟。真实世界里：凡是让你转账到“安全账户”的、索要短信验证码的、要求垫付做任务的，都是诈骗。拿不准就打 <strong>96110</strong>（反诈专线）或 <strong>110</strong> 核实。
+      </div>
+      <div class="how">
+        <div class="how-step"><span class="how-num">1</span>选一个人设开始演练</div>
+        <div class="how-step"><span class="how-num">2</span>和“骗子”多轮对话，随时可以挂断或举报</div>
+        <div class="how-step"><span class="how-num">3</span>看到可疑的句子，点“标记”记下来</div>
+        <div class="how-step"><span class="how-num">4</span>结束看复盘报告：红旗、话术拆解、你的段位</div>
+      </div>
+    </div>
+    <h2>选一个骗子，开始演练</h2>
+    <div id="personaGrid" class="persona-grid"></div>
+  </section>
+
+  <!-- 演练 -->
+  <section id="chatView" class="hidden">
+    <div class="chat-head">
+      <div>
+        <div id="chatTitle" class="chat-title"></div>
+        <div id="chatSubtitle" class="chat-subtitle"></div>
+      </div>
+      <div class="chat-actions">
+        <span id="scoreNow" class="score-now">得分 0</span>
+        <button id="reportBtn" class="btn warn">举报</button>
+        <button id="hangupBtn" class="btn danger">挂断</button>
+      </div>
+    </div>
+    <div id="chatLog" class="chat-log"></div>
+    <div id="inputBar">
+      <div id="choiceBar" class="choice-bar"></div>
+      <div class="free-row">
+        <input id="freeInput" type="text" placeholder="也可以自己打字回复，比如：我要报警了 / 你把工号报一下" maxlength="120">
+        <button id="sendBtn" class="btn primary">发送</button>
+      </div>
+      <div class="input-hint">提示：觉得哪句话可疑，就点那条消息下的“标记”；怀疑对方时直接说出来也能加分。</div>
+    </div>
+  </section>
+
+  <!-- 复盘报告 -->
+  <section id="reportView" class="hidden">
+    <div id="endBanner" class="end-banner"></div>
+    <div class="report-card">
+      <div class="report-rank-label">你的防骗段位</div>
+      <div id="reportRank" class="report-rank"></div>
+      <div id="reportScore" class="report-score"></div>
+      <div id="reportStats" class="report-stats"></div>
+    </div>
+    <div class="report-section">
+      <h3>🚩 红旗清单：这次演练里的破绽</h3>
+      <ul id="flagList" class="flag-list"></ul>
+    </div>
+    <div class="report-section">
+      <h3>🎭 话术拆解：骗子用了哪几招</h3>
+      <ul id="tacticList" class="tactic-list"></ul>
+    </div>
+    <div class="report-section">
+      <h3>✅ 记住这几条，下次别中招</h3>
+      <ul id="tipList" class="tip-list"></ul>
+    </div>
+    <div class="report-actions">
+      <button id="againBtn" class="btn primary">再练一次</button>
+      <button id="homeBtn" class="btn">换个人设</button>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  防骗演练场 · 智赋香江 AI 智能体应用大赛参赛作品（原型）· 本页所有内容均为防骗教育模拟，不提供任何真实诈骗话术模板
+</footer>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
