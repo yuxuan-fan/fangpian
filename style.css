@@ -27,6 +27,26 @@ h3 { font-size: 17px; margin: 0 0 10px; }
 .draw-note { font-size: 14px; color: #6b7280; margin: 12px 0 4px; }
 .hell-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; cursor: pointer; }
 .hell-toggle input { width: 18px; height: 18px; accent-color: #7c3aed; }
+
+/* AI 模式设置（BYOK）：Key 只存在浏览器里 */
+.ai-box { margin-top: 18px; text-align: left; background: #f5f3ff; border: 1px solid #c4b5fd; border-radius: 12px; padding: 14px 16px; }
+.ai-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ai-toggle input { width: 18px; height: 18px; accent-color: #7c3aed; }
+.ai-settings { margin-top: 12px; }
+.ai-row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.ai-row label { font-size: 13px; font-weight: 600; }
+.ai-row input { padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; width: 100%; }
+.ai-actions { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.ai-status { font-size: 13px; line-height: 1.6; color: #4b5563; }
+.ai-privacy { font-size: 12px; color: #6b7280; line-height: 1.7; margin-top: 8px; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 8px; padding: 8px 10px; }
+.ai-badge { background: #ede9fe; color: #6d28d9; border: 1px solid #c4b5fd; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+
+/* 对方正在输入… */
+.typing-row { display: flex; gap: 4px; align-items: center; padding: 8px 4px; color: #6b7280; font-size: 13px; }
+.typing-dot { animation: typingBlink 1.2s infinite; }
+.typing-dot:nth-child(2) { animation-delay: .2s; }
+.typing-dot:nth-child(3) { animation-delay: .4s; }
+@keyframes typingBlink { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 .home-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
 .played-line { font-size: 13px; color: #6b7280; margin-top: 14px; }
 .played-line.light { color: #9ca3af; }
@@ -179,6 +199,7 @@ h3 { font-size: 17px; margin: 0 0 10px; }
   .bubble { font-size: 14px; }
   .form-row { grid-template-columns: 72px 1fr; }
   .form-give, .form-refuse { grid-column: auto; }
+  .ai-row { grid-template-columns: 72px 1fr; }
   .draw-btn { font-size: 18px; padding: 16px; }
   h1 { font-size: 24px; }
   .report-rank { font-size: 30px; }

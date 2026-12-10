@@ -32,6 +32,20 @@
       <button id="drawBtn" class="draw-btn">🎲 随机抽一个骗子</button>
       <p class="draw-note">抽之前不知道是谁——玩的就是新鲜刺激。8 个人设，难度 2–5 星。</p>
       <label class="hell-toggle"><input type="checkbox" id="hellToggle"> 😈 地狱模式：骗子更有耐心，红旗藏得更深，段位更难拿</label>
+      <div class="ai-box">
+        <label class="ai-toggle"><input type="checkbox" id="aiToggle"> ✨ AI 模式：让真 AI 扮演骗子，而不是按剧本演</label>
+        <div id="aiSettings" class="ai-settings hidden">
+          <div class="ai-row"><label>API 地址</label><input id="aiBaseUrl" type="text" autocomplete="off" placeholder="https://api.deepseek.com/v1"></div>
+          <div class="ai-row"><label>模型</label><input id="aiModel" type="text" autocomplete="off" placeholder="deepseek-chat"></div>
+          <div class="ai-row"><label>API Key</label><input id="aiKey" type="password" autocomplete="off" placeholder="粘贴你的 Key（只存在你的浏览器里）"></div>
+          <div class="ai-actions">
+            <button id="aiSaveBtn" class="btn primary">保存设置</button>
+            <button id="aiClearKeyBtn" class="btn">清除 Key</button>
+          </div>
+          <div id="aiStatus" class="ai-status"></div>
+          <div class="ai-privacy">🔒 Key 只保存在你自己的浏览器（localStorage）里，不会发给我们的任何服务器；调用时只发给上方你填的 API 地址，支持任何 OpenAI 兼容接口（DeepSeek、OpenAI 等）。不填 Key 也能玩——自动用剧本模式。</div>
+        </div>
+      </div>
       <div class="home-actions">
         <button id="encyBtn" class="btn">🚩 红旗百科</button>
         <button id="recordsHomeBtn" class="btn">📋 我的演练记录</button>

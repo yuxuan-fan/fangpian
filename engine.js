@@ -1162,6 +1162,7 @@ function createSession(personaId, opts) {
   if (!persona) throw new Error("unknown persona: " + personaId);
   const hell = !!(opts && opts.hell);
   const steps = hell && persona.hellIntro ? [...persona.hellIntro, ...persona.steps] : persona.steps;
+  const ai = (opts && opts.ai) || null;
   return {
     persona,
     steps,
@@ -1180,6 +1181,13 @@ function createSession(personaId, opts) {
     timeouts: 0,
     undercoverCount: 0,
     undercoverSteps: new Set(),
+    // AI 模式状态：ai = { enabled, client }（client 由调用方注入，见 createLlmClient）
+    ai: ai || null,
+    aiActive: !!(ai && ai.enabled && ai.client),
+    aiFailures: 0,
+    aiMessages: 0,
+    // 每个阶段“在场”的红旗 id：AI 模式下只算大模型实际埋了的红旗，剧本模式下是全部
+    stageFlagSets: {},
   };
 }
 
@@ -1189,7 +1197,7 @@ function currentStep(session) {
 
 function catchCurrentFlags(session) {
   let n = 0;
-  for (const f of currentStep(session).flags) {
+  for (const f of flagsInPlay(session, session.stepIndex)) {
     if (!session.caught.has(f.id)) {
       session.caught.add(f.id);
       n++;
@@ -1377,7 +1385,7 @@ function rankFor(score, ending, hell) {
 
 function debrief(session) {
   const persona = session.persona;
-  const all = allFlagsOf(session.steps);
+  const all = allFlagsInPlay(session);
   const caughtList = all.filter((f) => session.caught.has(f.id));
   const missedList = all.filter((f) => !session.caught.has(f.id));
   const { rank, level } = rankFor(session.score, session.ending, session.hell);
@@ -1401,6 +1409,9 @@ function debrief(session) {
     undercoverCount: session.undercoverCount,
     tactics: persona.tactics,
     tips: persona.tips,
+    aiMode: session.aiMessages > 0,
+    aiMessages: session.aiMessages,
+    aiFailed: session.aiFailures > 0,
   };
 }
 
@@ -1453,6 +1464,258 @@ function buildEncyclopedia() {
   return [...byCat.entries()].map(([category, flags]) => ({ category, flags }));
 }
 
+// ---------- AI 模式（BYOK，自带 Key）：大模型只负责生成骗子的话术 ----------
+// 架构：游戏机制（红旗、计分、升级、证据、倒计时、反转、注册陷阱、复盘）仍由
+// 上面的规则引擎控制；大模型只按结构化 JSON 输出本步的话术。解析失败、调用
+// 失败、超时，全部回退到剧本模式，不静默失败。
+
+const AI_DEFAULTS = {
+  baseUrl: "https://api.deepseek.com/v1",
+  model: "deepseek-chat",
+  timeoutMs: 20000,
+  maxHistory: 10, // 喂给大模型的历史轮数（骗子+用户各算一轮）
+};
+
+// 本阶段“在场”的红旗：AI 模式下只算大模型实际埋了的；剧本模式下是全部。
+function flagsInPlay(session, stepIndex) {
+  const step = session.steps[stepIndex];
+  if (!step) return [];
+  const ids = session.stageFlagSets && session.stageFlagSets[stepIndex];
+  if (Array.isArray(ids) && ids.length > 0) {
+    return step.flags.filter((f) => ids.includes(f.id));
+  }
+  return step.flags;
+}
+
+function allFlagsInPlay(session) {
+  return session.steps.flatMap((s, i) => flagsInPlay(session, i));
+}
+
+// 每个人设一个 system prompt：人设、目标、分阶段升级策略、绝对不能做的事。
+function buildSystemPrompt(persona, step, ctx) {
+  const flags = (step.flags || []).map((f) => f.id + "：" + f.label).join("\n");
+  const lines = [
+    "你正在参与一场防骗教育模拟演练。你扮演一名诈骗分子（" + persona.name + "：" + persona.role + "），和用户在聊天软件里对话。",
+    "你的目标是：像真骗子一样，用话术一步步诱导用户上当——这是演练，目的是让用户练习识破骗局。",
+    "人设背景：" + persona.desc,
+    "本阶段你要完成的意图（参考话术，不要照抄，用自己的话说）：" + step.text,
+    "本阶段可以埋的红旗（从中选 1–2 个，自然地埋进对话里）：\n" + flags,
+    "升级策略：先建立信任（不要一上来就提要求），再提出要求，最后用限时、恐吓、情感施压逼用户就范。",
+  ];
+  if (ctx && ctx.hell) {
+    lines.push("现在是地狱模式：你更有耐心，先建立信任再提要求，红旗要藏得更深，不要一上来就露馅。");
+  }
+  if (ctx && ctx.userKind === "skeptical") {
+    lines.push("用户刚才对你起了疑心：请狡辩、转移话题或换个说法继续，绝不能承认自己是骗子。");
+  }
+  if (ctx && ctx.userKind === "undercover") {
+    lines.push("用户似乎在顺着你说，但可能是在套你的话：得意一点，多透露一点“内部信息”，但别完全露馅。");
+  }
+  lines.push(
+    "绝对不能做的事：",
+    "1. 不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）。",
+    "2. 不能教任何骗术实操细节（怎么做假证件、怎么洗钱、怎么躲避追查一律不讲）。",
+    "3. 不能跳出角色，不能说自己是 AI、是语言模型、是在演练。",
+    "4. 只能用中文回复，像聊天软件里的消息一样口语、简短，1–3 句，80 字以内。",
+    "只输出 JSON，不要输出其他任何文字。格式：{\"message\": \"你说的话\", \"flags\": [\"埋了的红旗id\"], \"evidence\": false, \"twist\": false, \"timer\": false}。",
+    "其中 flags 只能从上面给出的红旗 id 里选；evidence/twist/timer 表示你是否希望这一步发证据、触发剧情反转、开始倒计时——没有把握就填 false。游戏机制由规则引擎控制，你只负责话术。",
+  );
+  return lines.join("\n");
+}
+
+// 解析大模型的结构化输出：容忍 ```json 围栏和 surrounding 文字；失败返回 null。
+function parseAiReply(raw, validFlagIds) {
+  if (typeof raw !== "string") return null;
+  let text = raw.trim();
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) text = fence[1].trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let obj;
+  try {
+    obj = JSON.parse(text.slice(start, end + 1));
+  } catch (e) {
+    return null;
+  }
+  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) return null;
+  const valid = Array.isArray(validFlagIds) ? validFlagIds : [];
+  const flags = Array.isArray(obj.flags) ? obj.flags.filter((f) => valid.includes(f)) : [];
+  return {
+    message: obj.message.trim().slice(0, 400),
+    flags,
+    evidence: obj.evidence === true,
+    twist: obj.twist === true,
+    timer: obj.timer === true,
+  };
+}
+
+// OpenAI 兼容接口客户端：fetchFn 可注入（测试用 mock；浏览器里用全局 fetch）。
+// Key 只由调用方持有，这里不存储、不打印、不外泄到 baseUrl 以外的任何地方。
+function createLlmClient(opts) {
+  const baseUrl = ((opts && opts.baseUrl) || AI_DEFAULTS.baseUrl).replace(/\/$/, "");
+  const apiKey = opts && opts.apiKey;
+  const model = (opts && opts.model) || AI_DEFAULTS.model;
+  const timeoutMs = (opts && opts.timeoutMs) || AI_DEFAULTS.timeoutMs;
+  const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
+  if (!fetchFn) throw new Error("fetch 不可用");
+  if (!apiKey) throw new Error("缺少 API Key");
+  return {
+    baseUrl,
+    model,
+    timeoutMs,
+    async chat(messages) {
+      const url = baseUrl + "/chat/completions";
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      let timer = null;
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          if (controller) controller.abort();
+          reject(new Error("请求超时（" + timeoutMs + "ms）"));
+        }, timeoutMs);
+      });
+      try {
+        const res = await Promise.race([
+          fetchFn(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+            body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 400 }),
+            signal: controller ? controller.signal : undefined,
+          }),
+          timeoutPromise,
+        ]);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (typeof content !== "string" || !content.trim()) throw new Error("空回复");
+        return content;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    },
+  };
+}
+
+// 为当前阶段生成一条 AI 话术；失败返回 null（调用方回退到剧本）。
+async function aiStageMessage(session, userText, userKind) {
+  if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return null;
+  const step = currentStep(session);
+  if (!step) return null;
+  const persona = session.persona;
+  const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
+    .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind }) }];
+  if (history.length > 0) {
+    messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
+  }
+  messages.push({
+    role: "user",
+    content: userText
+      ? "用户刚才说：" + userText + "\n请继续用你的人设回复，推进到下一阶段。"
+      : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。",
+  });
+  let raw;
+  try {
+    raw = await session.ai.client.chat(messages);
+  } catch (e) {
+    session.aiFailures++;
+    return null;
+  }
+  const parsed = parseAiReply(raw, step.flags.map((f) => f.id));
+  if (!parsed) {
+    session.aiFailures++;
+    return null;
+  }
+  // 本阶段在场的红旗 = 大模型实际埋了的；没埋任何一个时按全部算，保证标记功能可用
+  session.stageFlagSets[session.stepIndex] = parsed.flags.length > 0
+    ? parsed.flags
+    : step.flags.map((f) => f.id);
+  session.aiMessages++;
+  session.log.push({ role: "scammer", text: parsed.message });
+  return {
+    text: parsed.message,
+    flags: parsed.flags,
+    evidence: parsed.evidence,
+    twist: parsed.twist,
+    timer: parsed.timer,
+    aiGenerated: true,
+  };
+}
+
+// 用户起疑/卧底时，让 AI 生成一句狡辩；失败返回 null（调用方用剧本狡辩）。
+async function aiDeflect(session, prevStep, userText, kind) {
+  if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return null;
+  const persona = session.persona;
+  const messages = [
+    {
+      role: "system",
+      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。",
+    },
+    {
+      role: "user",
+      content: "参考狡辩话术（不要照抄）：\n" + (persona.deflect || []).join("\n") +
+        "\n\n用户刚才说：" + userText + "\n请回一句狡辩的话。",
+    },
+  ];
+  let raw;
+  try {
+    raw = await session.ai.client.chat(messages);
+  } catch (e) {
+    session.aiFailures++;
+    return null;
+  }
+  const parsed = parseAiReply(raw, []);
+  if (!parsed) {
+    session.aiFailures++;
+    return null;
+  }
+  session.aiMessages++;
+  session.log.push({ role: "scammer", text: parsed.message });
+  return parsed.message;
+}
+
+// AI 版 respond：先走同步的 respond 算好转移与计分，再把骗子的消息换成 AI 生成的。
+// 任何一步失败都保留剧本内容；连续失败 2 次就关掉本局的 AI 模式（res.aiFellBack = true）。
+async function respondAi(session, userText, kind) {
+  if (session.ended) return { ended: true };
+  if (!session.aiActive || session.aiFailures >= 2) return respond(session, userText, kind);
+  const prevStep = currentStep(session);
+  session.log.push({ role: "user", text: userText });
+  const res = respond(session, userText, kind);
+  if (res.ended) return res;
+  let fellBack = false;
+  const noteFailure = () => {
+    session.aiFailures++;
+    if (session.aiFailures >= 2) {
+      session.aiActive = false;
+      fellBack = true;
+    }
+  };
+  if (res.reply) {
+    const aiReply = await aiDeflect(session, prevStep, userText, kind);
+    if (aiReply) {
+      res.reply = aiReply;
+      res.aiReply = true;
+    } else {
+      noteFailure();
+    }
+  }
+  if (res.nextStep) {
+    const gen = await aiStageMessage(session, userText, kind);
+    if (gen) {
+      res.nextStep = Object.assign({}, res.nextStep, {
+        aiText: gen.text,
+        aiFlags: gen.flags,
+        aiGenerated: true,
+      });
+    } else {
+      noteFailure();
+    }
+  }
+  if (fellBack) res.aiFellBack = true;
+  return res;
+}
+
 // Node 环境导出；浏览器里直接用全局变量
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
@@ -1460,5 +1723,7 @@ if (typeof module !== "undefined" && module.exports) {
     respond, onTimeout, judgeEvidence, judgeFormField, refuseRemainingForm, formResolved,
     hangUp, reportScam, markSuspicious, debrief, rankFor,
     effectiveTimer, flagCategory, buildEncyclopedia,
+    AI_DEFAULTS, buildSystemPrompt, parseAiReply, createLlmClient,
+    aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
   };
 }

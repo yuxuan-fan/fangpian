@@ -42,6 +42,80 @@ function markHintsSeen() {
   try { localStorage.setItem(HINT_KEY, "1"); } catch (e) {}
 }
 
+// ---------- AI 模式设置（BYOK）：Key 只存在浏览器 localStorage，绝不发给我们的服务器 ----------
+let aiWaiting = false;
+let aiStarting = false;
+const AI_KEY = "fangpian_ai_key";
+const AI_BASE_KEY = "fangpian_ai_base";
+const AI_MODEL_KEY = "fangpian_ai_model";
+const AI_ENABLED_KEY = "fangpian_ai_enabled";
+function getAiSettings() {
+  let key = "", baseUrl = "", model = "", enabled = false;
+  try {
+    key = localStorage.getItem(AI_KEY) || "";
+    baseUrl = localStorage.getItem(AI_BASE_KEY) || "";
+    model = localStorage.getItem(AI_MODEL_KEY) || "";
+    enabled = localStorage.getItem(AI_ENABLED_KEY) === "1";
+  } catch (e) {}
+  return {
+    enabled,
+    baseUrl: baseUrl || AI_DEFAULTS.baseUrl,
+    model: model || AI_DEFAULTS.model,
+    apiKey: key,
+    hasKey: key.length > 0,
+  };
+}
+// 只有开了开关且填了 Key 才会真的启用 AI；否则返回 null（走剧本模式）
+function buildAiSessionOpts() {
+  const s = getAiSettings();
+  if (!s.enabled || !s.hasKey) return null;
+  try {
+    return { enabled: true, client: createLlmClient({ baseUrl: s.baseUrl, apiKey: s.apiKey, model: s.model }) };
+  } catch (e) {
+    return null;
+  }
+}
+function maskedKey(key) {
+  return key.length <= 4 ? "****" : "····" + key.slice(-4);
+}
+function renderAiSettings() {
+  const s = getAiSettings();
+  $("aiToggle").checked = s.enabled;
+  $("aiSettings").classList.toggle("hidden", !s.enabled);
+  if (!$("aiBaseUrl").value) $("aiBaseUrl").value = s.baseUrl;
+  if (!$("aiModel").value) $("aiModel").value = s.model;
+  $("aiKey").value = "";
+  $("aiKey").placeholder = s.hasKey ? "已保存 " + maskedKey(s.apiKey) + "（留空不改）" : "粘贴你的 Key（只存在你的浏览器里）";
+  const st = $("aiStatus");
+  if (!s.enabled) {
+    st.textContent = "AI 模式未开启：现在玩的是剧本模式，骗子按写好的剧本演。";
+  } else if (!s.hasKey) {
+    st.textContent = "⚠ AI 模式已开启，但还没填 Key——演练会先用剧本模式，填了 Key 才能让 AI 骗你。";
+  } else {
+    st.textContent = "✓ AI 模式已开启，Key 已保存 " + maskedKey(s.apiKey) + "。";
+  }
+}
+
+// 输入中提示：等 AI 回复时显示“对方正在输入…”
+let typingRow = null;
+function showTyping() {
+  hideTyping();
+  typingRow = el("div", "typing-row");
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-text", "对方正在输入…"));
+  $("chatLog").appendChild(typingRow);
+  $("chatLog").scrollTop = $("chatLog").scrollHeight;
+}
+function hideTyping() {
+  if (typingRow) { typingRow.remove(); typingRow = null; }
+}
+function setInputDisabled(disabled) {
+  $("freeInput").disabled = disabled;
+  $("sendBtn").disabled = disabled;
+}
+
 function show(view) {
   ["homeView", "chatView", "reportView", "encyclopediaView", "recordsView"].forEach((id) => {
     $(id).classList.toggle("hidden", id !== view);
@@ -65,6 +139,7 @@ function renderHome() {
     line.textContent = "8 个人设，难度 2–5 星——抽之前不知道是谁，玩的就是新鲜刺激。";
   }
   $("hellToggle").checked = hellMode;
+  renderAiSettings();
   show("homeView");
 }
 
@@ -74,18 +149,21 @@ function drawRandom() {
 }
 
 // ---------- 演练 ----------
-function startDrill(personaId, hell) {
+async function startDrill(personaId, hell) {
+  if (aiStarting) return;
+  aiStarting = true;
   clearTimer();
   currentPersona = getPersona(personaId);
-  session = createSession(personaId, { hell: !!hell });
+  session = createSession(personaId, { hell: !!hell, ai: buildAiSessionOpts() });
   evidenceHintShown = false;
   lastUserReceipt = null;
   $("chatTitle").textContent = "正在与“" + currentPersona.name + "”对话";
-  $("chatSubtitle").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + " · 模拟演练";
+  $("chatSubtitle").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "") + " · 模拟演练";
   $("chatLog").innerHTML = "";
   $("scoreNow").textContent = "得分 0";
   $("endBar").classList.add("hidden");
   $("inputBar").classList.remove("hidden");
+  setInputDisabled(false);
   // 新手提示：第一次演练才出现
   const hint = $("chatHint");
   if (!hintsSeen()) {
@@ -93,9 +171,29 @@ function startDrill(personaId, hell) {
   } else {
     hint.classList.add("hidden");
   }
-  renderStepMessage(currentStep(session));
+  // AI 模式：第一条消息由大模型生成；失败则明确提示并切回剧本
+  if (session.aiActive) {
+    showTyping();
+    const gen = await aiStageMessage(session, null, null);
+    hideTyping();
+    if (gen) {
+      renderStepMessage(Object.assign({}, currentStep(session), {
+        aiText: gen.text, aiFlags: gen.flags, aiGenerated: true,
+      }));
+    } else {
+      addSystemMsg("⚠ AI 调用失败，已切回剧本模式（骗子照剧本演）。");
+      renderStepMessage(currentStep(session));
+    }
+  } else {
+    const s = getAiSettings();
+    if (s.enabled && !s.hasKey) {
+      addSystemMsg("💡 AI 模式已开启但未填 Key，本次演练使用剧本模式。去首页填 Key 即可让 AI 骗你。");
+    }
+    renderStepMessage(currentStep(session));
+  }
   show("chatView");
   updateScore();
+  aiStarting = false;
 }
 
 function addMsg(text, who) {
@@ -128,11 +226,14 @@ function addSystemMsg(text) {
   log.scrollTop = log.scrollHeight;
 }
 
-// 骗子消息：气泡 + 危险警示 + 标记按钮 + 证据卡片
-function addScammerMsg(text, step, withFlag) {
+// 骗子消息：气泡 + 危险警示 + 标记按钮 + 证据卡片；AI 生成的消息带“✦ AI 生成”标记
+function addScammerMsg(text, step, withFlag, aiGenerated) {
   // 上一条用户消息标记为已读
   if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; }
   const row = addMsg(text, "scammer");
+  if (aiGenerated) {
+    row.querySelector(".msg-meta").appendChild(el("span", "ai-badge", "✦ AI 生成"));
+  }
   // 危险操作视觉警示：索要验证码、转账、卡号、垫付时亮红灯
   if (/验证码|转账|卡号|垫付|充值|保证金|安全账户/.test(text)) {
     const warn = el("div", "danger-chip", "⚠ 危险信号：对方在索要钱或验证码");
@@ -350,18 +451,30 @@ function onTimeoutExpire() {
   updateScore();
   if (res.ended) { finishDrill(); return; }
   if (res.reply) addScammerMsg(res.reply, null, false);
-  if (res.nextStep) renderStepMessage(res.nextStep);
-  else renderChoices(currentStep(session));
+  if (res.nextStep) {
+    let step = res.nextStep;
+    // AI 模式下，超时后的下一阶段也由 AI 生成（失败则用剧本）
+    if (session.aiActive) {
+      aiStageMessage(session, null, null).then((gen) => {
+        if (!session || session.ended) return;
+        if (gen) step = Object.assign({}, step, { aiText: gen.text, aiFlags: gen.flags, aiGenerated: true });
+        renderStepMessage(step);
+      });
+      return;
+    }
+    renderStepMessage(step);
+  } else renderChoices(currentStep(session));
 }
 
 // 渲染一步：剧情反转横幅 + 骗子消息 + 表单/倒计时 + 选项
+// AI 模式下用大模型生成的话术（step.aiText），否则用剧本原文
 function renderStepMessage(step) {
   if (step.twist) {
     const banner = el("div", "twist-banner", step.twist.banner);
     $("chatLog").appendChild(banner);
-    $("chatSubtitle").textContent = step.twist.newRole + (session.hell ? " · 😈 地狱模式" : "") + " · 模拟演练";
+    $("chatSubtitle").textContent = step.twist.newRole + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "") + " · 模拟演练";
   }
-  addScammerMsg(step.text, step, true);
+  addScammerMsg(step.aiText || step.text, step, true, !!step.aiGenerated);
   if (step.form) {
     $("chatLog").appendChild(renderFormCard(step.form));
     $("chatLog").scrollTop = $("chatLog").scrollHeight;
@@ -396,11 +509,14 @@ function updateScore() {
 }
 
 function advanceAfter(res, bonusKey) {
+  if (res.aiFellBack) {
+    addSystemMsg("⚠ AI 调用失败，已切回剧本模式（骗子照剧本演）。");
+  }
   if (res.ended) {
     finishDrill();
     return;
   }
-  if (res.reply) addScammerMsg(res.reply, null, false);
+  if (res.reply) addScammerMsg(res.reply, null, false, !!res.aiReply);
   if (res.bonusEvidence) {
     const log = $("chatLog");
     const tip = el("div", "inline-tip", "🕵️ 卧底成功！对方得意忘形，又发来一份“证据”——先判断真假。");
@@ -412,13 +528,28 @@ function advanceAfter(res, bonusKey) {
   updateScore();
 }
 
-function onUserReply(text, kind) {
-  if (!session || session.ended) return;
+async function onUserReply(text, kind) {
+  if (!session || session.ended || aiWaiting) return;
   clearTimer();
   addUserMsg(text);
   $("choiceBar").innerHTML = "";
   const bonusKey = "bonus-" + session.stepIndex;
-  const res = respond(session, text, kind);
+  let res;
+  if (session.aiActive) {
+    // AI 模式：等大模型回话，期间锁住输入、显示“对方正在输入…”
+    aiWaiting = true;
+    setInputDisabled(true);
+    showTyping();
+    try {
+      res = await respondAi(session, text, kind);
+    } finally {
+      hideTyping();
+      aiWaiting = false;
+      setInputDisabled(false);
+    }
+  } else {
+    res = respond(session, text, kind);
+  }
   advanceAfter(res, bonusKey);
 }
 
@@ -474,6 +605,7 @@ function renderReport(d) {
     d.caughtCount + "/" + d.totalFlags;
   if (d.timeouts > 0) stats += " · 超时 " + d.timeouts + " 次";
   if (d.undercoverCount > 0) stats += " · 卧底 " + d.undercoverCount + " 次";
+  if (d.aiMessages > 0) stats += " · ✨ AI 模式：" + d.aiMessages + " 条骗子消息由 AI 生成";
   $("reportStats").textContent = stats;
   $("reportPlayed").textContent = "你已经练过 " + playedPersonaIds().length + " / " + PERSONAS.length + " 个人设";
 
@@ -572,6 +704,30 @@ document.addEventListener("DOMContentLoaded", () => {
   renderHome();
   $("drawBtn").addEventListener("click", drawRandom);
   $("hellToggle").addEventListener("change", (e) => { hellMode = e.target.checked; });
+  // AI 模式设置：开关、保存、清除 Key（Key 只存在 localStorage，页面不显示明文）
+  $("aiToggle").addEventListener("change", (e) => {
+    try { localStorage.setItem(AI_ENABLED_KEY, e.target.checked ? "1" : "0"); } catch (err) {}
+    renderAiSettings();
+  });
+  $("aiSaveBtn").addEventListener("click", () => {
+    const base = $("aiBaseUrl").value.trim();
+    const model = $("aiModel").value.trim();
+    const key = $("aiKey").value.trim();
+    try {
+      if (base) localStorage.setItem(AI_BASE_KEY, base);
+      if (model) localStorage.setItem(AI_MODEL_KEY, model);
+      if (key) localStorage.setItem(AI_KEY, key);
+    } catch (e) {}
+    $("aiKey").value = "";
+    renderAiSettings();
+    const s = getAiSettings();
+    $("aiStatus").textContent = "✓ 设置已保存。" +
+      (s.hasKey ? " Key 已保存 " + maskedKey(s.apiKey) + "，下次演练就是 AI 在骗你了。" : "还没填 Key，填了才能让 AI 骗你。");
+  });
+  $("aiClearKeyBtn").addEventListener("click", () => {
+    try { localStorage.removeItem(AI_KEY); } catch (e) {}
+    renderAiSettings();
+  });
   $("encyBtn").addEventListener("click", renderEncyclopedia);
   $("encyBack").addEventListener("click", renderHome);
   $("recordsHomeBtn").addEventListener("click", renderRecords);
