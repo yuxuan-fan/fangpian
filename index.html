@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>防骗演练场 — AI 扮演骗子，你来识破</title>
+<title>呃唔到我 — AI 扮演骗子，你来识破</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">🛡 防骗演练场</div>
+  <div class="brand">🛡 呃唔到我</div>
   <div class="topbar-note">模拟演练 · 防骗教育 · 这里的“骗子”全部是 AI 扮演的</div>
 </header>
 
@@ -22,14 +22,22 @@
         <strong>演练须知：</strong>这里的一切都是防骗教育演练，场景和话术均为模拟。真实世界里：凡是让你转账到“安全账户”的、索要短信验证码的、要求垫付做任务的，都是诈骗。拿不准就打 <strong>96110</strong>（反诈专线）或 <strong>110</strong> 核实。
       </div>
       <div class="how">
-        <div class="how-step"><span class="how-num">1</span>选一个人设开始演练</div>
-        <div class="how-step"><span class="how-num">2</span>和“骗子”多轮对话，随时可以挂断或举报</div>
-        <div class="how-step"><span class="how-num">3</span>看到可疑的句子，点“标记”记下来</div>
-        <div class="how-step"><span class="how-num">4</span>结束看复盘报告：红旗、话术拆解、你的段位</div>
+        <div class="how-step"><span class="how-num">1</span>点“随机抽一个骗子”，抽到谁都不知道</div>
+        <div class="how-step"><span class="how-num">2</span>对话里看到可疑的就点 🚩 标记，收到“证据”先判断真假</div>
+        <div class="how-step"><span class="how-num">3</span>随时可以挂断或举报，还能假装上当套他的话</div>
+        <div class="how-step"><span class="how-num">4</span>结束看复盘报告：红旗、证据真假、你的段位</div>
       </div>
     </div>
-    <h2>选一个骗子，开始演练</h2>
-    <div id="personaGrid" class="persona-grid"></div>
+    <div class="draw-box">
+      <button id="drawBtn" class="draw-btn">🎲 随机抽一个骗子</button>
+      <p class="draw-note">抽之前不知道是谁——玩的就是新鲜刺激。8 个人设，难度 2–5 星。</p>
+      <label class="hell-toggle"><input type="checkbox" id="hellToggle"> 😈 地狱模式：骗子更有耐心，红旗藏得更深，段位更难拿</label>
+      <div class="home-actions">
+        <button id="encyBtn" class="btn">🚩 红旗百科</button>
+        <button id="recordsHomeBtn" class="btn">📋 我的演练记录</button>
+      </div>
+      <div id="playedLine" class="played-line"></div>
+    </div>
   </section>
 
   <!-- 演练 -->
@@ -45,6 +53,7 @@
         <button id="hangupBtn" class="btn danger">挂断</button>
       </div>
     </div>
+    <div id="chatHint" class="hint-bar hidden">💡 新手提示：觉得哪句话可疑，就点它下面的 🚩 标记；收到“证据”先判断真假；右上角随时可以挂断或举报。<button id="hintClose" class="btn hint-close">知道了</button></div>
     <div id="chatLog" class="chat-log"></div>
     <div id="inputBar">
       <div id="choiceBar" class="choice-bar"></div>
@@ -54,20 +63,30 @@
       </div>
       <div class="input-hint">提示：觉得哪句话可疑，就点那条消息下的“标记”；怀疑对方时直接说出来也能加分。</div>
     </div>
+    <div id="endBar" class="end-bar hidden"><button id="toReportBtn" class="btn primary">查看复盘报告 →</button></div>
   </section>
 
   <!-- 复盘报告 -->
   <section id="reportView" class="hidden">
     <div id="endBanner" class="end-banner"></div>
-    <div class="report-card">
+    <div id="reportCard" class="report-card">
       <div class="report-rank-label">你的防骗段位</div>
       <div id="reportRank" class="report-rank"></div>
       <div id="reportScore" class="report-score"></div>
       <div id="reportStats" class="report-stats"></div>
+      <div id="reportPlayed" class="played-line light"></div>
     </div>
     <div class="report-section">
       <h3>🚩 红旗清单：这次演练里的破绽</h3>
       <ul id="flagList" class="flag-list"></ul>
+    </div>
+    <div class="report-section">
+      <h3>🔍 证据鉴定：你判断得对吗</h3>
+      <ul id="evidenceList" class="evidence-list"></ul>
+    </div>
+    <div class="report-section">
+      <h3>📝 注册陷阱复盘：哪些信息该给，哪些不该给</h3>
+      <ul id="formList" class="form-list"></ul>
     </div>
     <div class="report-section">
       <h3>🎭 话术拆解：骗子用了哪几招</h3>
@@ -78,14 +97,31 @@
       <ul id="tipList" class="tip-list"></ul>
     </div>
     <div class="report-actions">
-      <button id="againBtn" class="btn primary">再练一次</button>
-      <button id="homeBtn" class="btn">换个人设</button>
+      <button id="againBtn" class="btn primary">🎲 再抽一个骗子</button>
+      <button id="recordsBtn" class="btn">📋 演练记录</button>
+      <button id="homeBtn" class="btn">回首页</button>
     </div>
+  </section>
+
+  <!-- 红旗百科 -->
+  <section id="encyclopediaView" class="hidden">
+    <h2>🚩 红旗百科</h2>
+    <p class="page-sub">所有演练里出现过的红旗，按类别归纳。记住这些套路，下次一眼识破。</p>
+    <div id="encyList"></div>
+    <div class="report-actions"><button id="encyBack" class="btn primary">回首页</button></div>
+  </section>
+
+  <!-- 演练记录 -->
+  <section id="recordsView" class="hidden">
+    <h2>📋 我的演练记录</h2>
+    <p class="page-sub">只记你练过什么，不记打卡、不排名。</p>
+    <div id="recordsList"></div>
+    <div class="report-actions"><button id="recordsBack" class="btn primary">回首页</button></div>
   </section>
 </main>
 
 <footer class="footer">
-  防骗演练场 · 智赋香江 AI 智能体应用大赛参赛作品（原型）· 本页所有内容均为防骗教育模拟，不提供任何真实诈骗话术模板
+  呃唔到我 · 智赋香江 AI 智能体应用大赛参赛作品（原型）· 本页所有内容均为防骗教育模拟，不提供任何真实诈骗话术模板
 </footer>
 
 <script src="engine.js"></script>
