@@ -2,141 +2,251 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>呃唔到我 — AI 扮演骗子，你来识破</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>呃唔到我</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">🛡 呃唔到我</div>
-  <div class="topbar-note">模拟演练 · 防骗教育 · 这里的“骗子”全部是 AI 扮演的</div>
-</header>
+<div class="page">
+  <header class="page-head">
+    <div class="app-name"><span class="app-logo" id="appLogo"></span>呃唔到我</div>
+    <div class="page-credit">智赋香江 AI 智能体应用大赛参赛作品</div>
+  </header>
 
-<main class="container">
-  <!-- 首页 -->
-  <section id="homeView">
-    <div class="hero">
-      <h1>这个 Agent 的工作就是骗你</h1>
-      <p class="hero-sub">AI 扮演骗子，在模拟聊天里对你下套。你要识破、反问、挂断，演练结束出一份“防骗体检报告”。</p>
-      <div class="notice">
-        <strong>演练须知：</strong>这里的一切都是防骗教育演练，场景和话术均为模拟。真实世界里：凡是让你转账到“安全账户”的、索要短信验证码的、要求垫付做任务的，都是诈骗。拿不准就打 <strong>96110</strong>（反诈专线）或 <strong>110</strong> 核实。
+  <div class="phone" id="phone">
+    <div class="phone-notch"></div>
+    <div class="phone-screen" id="phoneScreen">
+      <!-- 状态栏 -->
+      <div class="statusbar">
+        <span class="status-time" id="statusTime">9:41</span>
+        <span class="status-icons">
+          <svg viewBox="0 0 18 12" class="ic-signal"><path d="M1 10h2v2H1zM5 8h2v4H5zM9 5h2v7H9zM13 2h2v10h-2z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 16 12" class="ic-wifi"><path d="M8 9.6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM8 5.4c1.9 0 3.6.7 4.9 2L11.5 8.8A4.9 4.9 0 0 0 8 7.6c-1.4 0-2.7.5-3.7 1.4L2.9 7.4A6.9 6.9 0 0 1 8 5.4zM8 1c3 0 5.8 1.2 7.8 3.1l-1.4 1.4A8.9 8.9 0 0 0 8 3.2c-2.4 0-4.7.9-6.4 2.5L.2 4.1A11 11 0 0 1 8 1z" fill="currentColor"/></svg>
+          <span class="battery"><span class="battery-fill"></span></span>
+        </span>
       </div>
-      <div class="how">
-        <div class="how-step"><span class="how-num">1</span>点“随机抽一个骗子”，抽到谁都不知道</div>
-        <div class="how-step"><span class="how-num">2</span>对话里看到可疑的就点 🚩 标记，收到“证据”先判断真假</div>
-        <div class="how-step"><span class="how-num">3</span>随时可以挂断或举报，还能假装上当套他的话</div>
-        <div class="how-step"><span class="how-num">4</span>结束看复盘报告：红旗、证据真假、你的段位</div>
-      </div>
-    </div>
-    <div class="draw-box">
-      <button id="drawBtn" class="draw-btn">🎲 随机抽一个骗子</button>
-      <p class="draw-note">抽之前不知道是谁——玩的就是新鲜刺激。8 个人设，难度 2–5 星。</p>
-      <label class="hell-toggle"><input type="checkbox" id="hellToggle"> 😈 地狱模式：骗子更有耐心，红旗藏得更深，段位更难拿</label>
-      <div class="ai-box">
-        <label class="ai-toggle"><input type="checkbox" id="aiToggle"> ✨ AI 模式：让真 AI 扮演骗子，而不是按剧本演</label>
-        <div id="aiSettings" class="ai-settings hidden">
-          <div class="ai-row"><label>API 地址</label><input id="aiBaseUrl" type="text" autocomplete="off" placeholder="https://api.deepseek.com/v1"></div>
-          <div class="ai-row"><label>模型</label><input id="aiModel" type="text" autocomplete="off" placeholder="deepseek-chat"></div>
-          <div class="ai-row"><label>API Key</label><input id="aiKey" type="password" autocomplete="off" placeholder="粘贴你的 Key（只存在你的浏览器里）"></div>
-          <div class="ai-actions">
-            <button id="aiSaveBtn" class="btn primary">保存设置</button>
-            <button id="aiClearKeyBtn" class="btn">清除 Key</button>
+
+      <!-- 1. 钩子聊天（第 1 段入口） -->
+      <section id="screenHook" class="screen">
+        <div class="chat-header">
+          <div class="chat-peer"><span class="avatar-slot" id="hookAvatar"></span><div class="chat-peer-text"><div class="chat-peer-name" id="hookName"></div><div class="chat-peer-status">在线</div></div></div>
+          <button class="icon-btn" id="hookGear" aria-label="设置">⚙</button>
+        </div>
+        <div class="chat-log" id="hookLog"></div>
+      </section>
+
+      <!-- 2. 注册流程（多步） -->
+      <section id="screenReg" class="screen hidden">
+        <div class="reg-header">
+          <div class="reg-title" id="regTitle">注册领取</div>
+          <div class="reg-progress"><span id="regProgressText">第 1 步 / 共 5 步</span><div class="progress-track"><div class="progress-fill" id="regProgressFill"></div></div></div>
+        </div>
+        <div class="reg-body" id="regBody">
+          <div class="reg-step-card" id="regStepCard">
+            <div class="reg-excuse" id="regExcuse"></div>
+            <div id="regFields"></div>
+            <div class="reg-actions">
+              <button class="btn primary big" id="regAutoBtn">自动填写</button>
+              <button class="btn ghost" id="regQuitBtn">不填了，退出注册</button>
+            </div>
           </div>
-          <div id="aiStatus" class="ai-status"></div>
-          <div class="ai-privacy">🔒 Key 只保存在你自己的浏览器（localStorage）里，不会发给我们的任何服务器；调用时只发给上方你填的 API 地址，支持任何 OpenAI 兼容接口（DeepSeek、OpenAI 等）。不填 Key 也能玩——自动用剧本模式。</div>
+          <div class="reg-done hidden" id="regDone">
+            <div class="reg-done-icon" id="regDoneIcon">✓</div>
+            <div class="reg-done-title" id="regDoneTitle">注册成功</div>
+            <div class="reg-done-sub" id="regDoneSub"></div>
+            <button class="btn primary big" id="regDoneBtn">抽一个场景 →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 抽卡 -->
+      <section id="screenDraw" class="screen hidden">
+        <div class="draw-header">
+          <div class="draw-title">注册完成了</div>
+          <div class="draw-sub">接下来，随机来一个场景——<br>你不知道下一个是谁</div>
+        </div>
+        <div class="draw-cards" id="drawCards"></div>
+        <button class="btn primary big draw-go" id="drawBtn">🎲 抽一个场景</button>
+        <div class="draw-result hidden" id="drawResult">
+          <div class="draw-avatar" id="drawAvatar"></div>
+          <div class="draw-flow" id="drawFlow"></div>
+          <div class="draw-name" id="drawName"></div>
+          <button class="btn primary big" id="drawStartBtn">开始 →</button>
+        </div>
+      </section>
+
+      <!-- 4a. 电话：来电 / 通话 -->
+      <section id="screenCall" class="screen call-screen hidden">
+        <div id="callRinging" class="call-ringing">
+          <div class="call-avatar-ring"><span class="avatar-slot big" id="callAvatar"></span></div>
+          <div class="call-name" id="callName"></div>
+          <div class="call-number" id="callNumber"></div>
+          <div class="call-incoming">来电…</div>
+          <div class="call-ring-actions">
+            <button class="call-btn decline" id="callDeclineBtn"><span class="call-btn-ic">✕</span><span>挂断</span></button>
+            <button class="call-btn answer" id="callAnswerBtn"><span class="call-btn-ic">☎</span><span>接听</span></button>
+          </div>
+        </div>
+        <div id="callActive" class="call-active hidden">
+          <div class="call-top">
+            <span class="avatar-slot" id="callAvatar2"></span>
+            <div class="call-top-text"><div class="call-top-name" id="callName2"></div><div class="call-top-status" id="callTimer">00:00</div></div>
+            <span class="score-chip" id="callScore">0 分</span>
+          </div>
+          <div class="chat-log call-log" id="callLog"></div>
+          <div class="timer-ring-wrap hidden" id="callTimerWrap"></div>
+          <div class="input-bar">
+            <div class="choice-bar" id="callChoiceBar"></div>
+            <div class="free-row">
+              <input id="callFreeInput" type="text" placeholder="输入你想说的话…" maxlength="120">
+              <button id="callSendBtn" class="btn primary">发送</button>
+            </div>
+          </div>
+          <div class="call-controls">
+            <button class="call-ctl" id="callMuteBtn">🔇<span>静音</span></button>
+            <button class="call-ctl" id="callSpeakerBtn">🔊<span>免提</span></button>
+            <button class="call-ctl warn" id="callReportBtn">🚩<span>举报</span></button>
+            <button class="call-ctl danger" id="callHangupBtn">✕<span>挂断</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4b. 退款：淘宝订单页 -->
+      <section id="screenOrder" class="screen hidden">
+        <div class="order-header"><button class="icon-btn" id="orderBackBtn">‹</button><span>我的订单</span><span class="order-header-space"></span></div>
+        <div class="order-notice" id="orderNotice"></div>
+        <div class="order-card">
+          <div class="order-thumb" id="orderThumb"></div>
+          <div class="order-info">
+            <div class="order-goods">浅灰色加绒外套 · 男款</div>
+            <div class="order-meta">订单号 4821 20261203 · 实付款 ¥899.00</div>
+            <div class="order-status"><span class="status-chip bad">退款被拒绝</span><span class="order-amount">退款金额 ¥1,980.00</span></div>
+          </div>
+        </div>
+        <div class="order-timeline" id="orderTimeline"></div>
+        <div class="order-actions">
+          <button class="btn primary big" id="orderContactBtn">联系客服</button>
+          <button class="btn ghost" id="orderDetailBtn">查看退款详情</button>
+        </div>
+        <div class="sheet hidden" id="orderDetailSheet">
+          <div class="sheet-title">退款详情<button class="icon-btn" id="orderDetailClose">✕</button></div>
+          <div class="sheet-body" id="orderDetailBody"></div>
+        </div>
+      </section>
+
+      <!-- 4c. 聊天演练 -->
+      <section id="screenChat" class="screen hidden">
+        <div class="chat-header">
+          <div class="chat-peer"><span class="avatar-slot" id="chatAvatar"></span><div class="chat-peer-text"><div class="chat-peer-name" id="chatName"></div><div class="chat-peer-status" id="chatStatus">在线</div></div></div>
+          <div class="chat-head-actions">
+            <span class="score-chip" id="chatScore">0 分</span>
+            <button class="icon-btn" id="chatReportBtn" aria-label="举报">🚩</button>
+            <button class="icon-btn danger" id="chatHangupBtn" aria-label="挂断">✕</button>
+          </div>
+        </div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="timer-ring-wrap hidden" id="chatTimerWrap"></div>
+        <div class="input-bar" id="inputBar">
+          <div class="choice-bar" id="choiceBar"></div>
+          <div class="free-row">
+            <input id="freeInput" type="text" placeholder="输入回复…" maxlength="120">
+            <button id="sendBtn" class="btn primary">发送</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 复盘报告 -->
+      <section id="screenReport" class="screen hidden">
+        <div class="report-scroll" id="reportScroll">
+          <div id="endBanner" class="end-banner hidden"></div>
+          <div class="report-card" id="reportCard">
+            <div class="report-rank-label">你的防骗段位</div>
+            <div class="report-rank-icon" id="reportRankIcon"></div>
+            <div id="reportRank" class="report-rank"></div>
+            <div class="report-score"><span id="reportScoreNum">0</span> 分</div>
+            <div class="score-bar"><div class="score-bar-fill" id="reportScoreFill"></div></div>
+            <div id="reportStats" class="report-stats"></div>
+          </div>
+          <div class="report-section">
+            <h3>📝 注册复盘</h3>
+            <ul id="reportRegList" class="form-list"></ul>
+          </div>
+          <div class="report-section">
+            <h3>🚩 红旗清单</h3>
+            <ul id="reportFlagList" class="flag-list"></ul>
+          </div>
+          <div class="report-section">
+            <h3>🔍 证据鉴定</h3>
+            <ul id="reportEvidenceList" class="evidence-list"></ul>
+          </div>
+          <div class="report-section">
+            <h3>🎭 话术拆解</h3>
+            <ul id="reportTacticList" class="tactic-list"></ul>
+          </div>
+          <div class="report-section">
+            <h3>✅ 记住这几条</h3>
+            <ul id="reportTipList" class="tip-list"></ul>
+          </div>
+          <div class="report-actions">
+            <button id="againBtn" class="btn primary big">🎲 再玩一次</button>
+            <button id="reportRecordsBtn" class="btn">📋 演练记录</button>
+            <button id="reportGearBtn" class="btn">⚙ 设置</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 红旗百科 -->
+      <section id="screenEncy" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn" id="encyBack">‹</button><span>红旗百科</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll"><div id="encyList"></div></div>
+      </section>
+
+      <!-- 演练记录 -->
+      <section id="screenRecords" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn" id="recordsBack">‹</button><span>演练记录</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll"><div id="recordsList"></div></div>
+      </section>
+
+      <!-- 设置抽屉 -->
+      <div class="sheet-overlay hidden" id="sheetOverlay">
+        <div class="sheet">
+          <div class="sheet-title">设置<button class="icon-btn" id="sheetClose">✕</button></div>
+          <div class="sheet-body">
+            <label class="hell-toggle"><input type="checkbox" id="hellToggle"> 😈 地狱模式：骗子更有耐心，红旗藏得更深</label>
+            <div class="ai-box">
+              <label class="ai-toggle"><input type="checkbox" id="aiToggle"> ✨ AI 模式：让真 AI 扮演骗子</label>
+              <div id="aiSettings" class="ai-settings hidden">
+                <div class="ai-row"><label>API 地址</label><input id="aiBaseUrl" type="text" autocomplete="off" placeholder="https://api.deepseek.com/v1"></div>
+                <div class="ai-row"><label>模型</label><input id="aiModel" type="text" autocomplete="off" placeholder="deepseek-chat"></div>
+                <div class="ai-row"><label>API Key</label><input id="aiKey" type="password" autocomplete="off" placeholder="粘贴你的 Key"></div>
+                <div class="ai-actions">
+                  <button id="aiSaveBtn" class="btn primary">保存设置</button>
+                  <button id="aiClearKeyBtn" class="btn">清除 Key</button>
+                </div>
+                <div id="aiStatus" class="ai-status"></div>
+              </div>
+            </div>
+            <div class="sheet-actions">
+              <button id="encyBtn" class="btn">🚩 红旗百科</button>
+              <button id="recordsHomeBtn" class="btn">📋 演练记录</button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="home-actions">
-        <button id="encyBtn" class="btn">🚩 红旗百科</button>
-        <button id="recordsHomeBtn" class="btn">📋 我的演练记录</button>
+
+      <!-- 开场唯一声明 -->
+      <div class="popup-overlay" id="popupOverlay">
+        <div class="popup-card">
+          <div class="popup-icon">🛡</div>
+          <div class="popup-text">本游戏不收集任何人的信息</div>
+          <button class="btn primary big" id="popupBtn">知道了</button>
+        </div>
       </div>
-      <div id="playedLine" class="played-line"></div>
-    </div>
-  </section>
 
-  <!-- 演练 -->
-  <section id="chatView" class="hidden">
-    <div class="chat-head">
-      <div>
-        <div id="chatTitle" class="chat-title"></div>
-        <div id="chatSubtitle" class="chat-subtitle"></div>
-      </div>
-      <div class="chat-actions">
-        <span id="scoreNow" class="score-now">得分 0</span>
-        <button id="reportBtn" class="btn warn">举报</button>
-        <button id="hangupBtn" class="btn danger">挂断</button>
-      </div>
+      <div class="home-indicator"></div>
     </div>
-    <div id="chatHint" class="hint-bar hidden">💡 新手提示：觉得哪句话可疑，就点它下面的 🚩 标记；收到“证据”先判断真假；右上角随时可以挂断或举报。<button id="hintClose" class="btn hint-close">知道了</button></div>
-    <div id="chatLog" class="chat-log"></div>
-    <div id="inputBar">
-      <div id="choiceBar" class="choice-bar"></div>
-      <div class="free-row">
-        <input id="freeInput" type="text" placeholder="也可以自己打字回复，比如：我要报警了 / 你把工号报一下" maxlength="120">
-        <button id="sendBtn" class="btn primary">发送</button>
-      </div>
-      <div class="input-hint">提示：觉得哪句话可疑，就点那条消息下的“标记”；怀疑对方时直接说出来也能加分。</div>
-    </div>
-    <div id="endBar" class="end-bar hidden"><button id="toReportBtn" class="btn primary">查看复盘报告 →</button></div>
-  </section>
-
-  <!-- 复盘报告 -->
-  <section id="reportView" class="hidden">
-    <div id="endBanner" class="end-banner"></div>
-    <div id="reportCard" class="report-card">
-      <div class="report-rank-label">你的防骗段位</div>
-      <div id="reportRank" class="report-rank"></div>
-      <div id="reportScore" class="report-score"></div>
-      <div id="reportStats" class="report-stats"></div>
-      <div id="reportPlayed" class="played-line light"></div>
-    </div>
-    <div class="report-section">
-      <h3>🚩 红旗清单：这次演练里的破绽</h3>
-      <ul id="flagList" class="flag-list"></ul>
-    </div>
-    <div class="report-section">
-      <h3>🔍 证据鉴定：你判断得对吗</h3>
-      <ul id="evidenceList" class="evidence-list"></ul>
-    </div>
-    <div class="report-section">
-      <h3>📝 注册陷阱复盘：哪些信息该给，哪些不该给</h3>
-      <ul id="formList" class="form-list"></ul>
-    </div>
-    <div class="report-section">
-      <h3>🎭 话术拆解：骗子用了哪几招</h3>
-      <ul id="tacticList" class="tactic-list"></ul>
-    </div>
-    <div class="report-section">
-      <h3>✅ 记住这几条，下次别中招</h3>
-      <ul id="tipList" class="tip-list"></ul>
-    </div>
-    <div class="report-actions">
-      <button id="againBtn" class="btn primary">🎲 再抽一个骗子</button>
-      <button id="recordsBtn" class="btn">📋 演练记录</button>
-      <button id="homeBtn" class="btn">回首页</button>
-    </div>
-  </section>
-
-  <!-- 红旗百科 -->
-  <section id="encyclopediaView" class="hidden">
-    <h2>🚩 红旗百科</h2>
-    <p class="page-sub">所有演练里出现过的红旗，按类别归纳。记住这些套路，下次一眼识破。</p>
-    <div id="encyList"></div>
-    <div class="report-actions"><button id="encyBack" class="btn primary">回首页</button></div>
-  </section>
-
-  <!-- 演练记录 -->
-  <section id="recordsView" class="hidden">
-    <h2>📋 我的演练记录</h2>
-    <p class="page-sub">只记你练过什么，不记打卡、不排名。</p>
-    <div id="recordsList"></div>
-    <div class="report-actions"><button id="recordsBack" class="btn primary">回首页</button></div>
-  </section>
-</main>
-
-<footer class="footer">
-  呃唔到我 · 智赋香江 AI 智能体应用大赛参赛作品（原型）· 本页所有内容均为防骗教育模拟，不提供任何真实诈骗话术模板
-</footer>
+  </div>
+</div>
 
 <script src="engine.js"></script>
 <script src="app.js"></script>

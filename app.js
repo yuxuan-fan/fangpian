@@ -1,13 +1,19 @@
-// 呃唔到我 —— 前端交互（依赖 engine.js 的全局 PERSONAS / 函数）
-// 视觉标准：聊天要像真实聊天软件（头像、时间、已读）；危险操作要有视觉警示；
-// 证据卡片做得像真的，但明确标注模拟；复盘报告要有仪式感；手机上也要好看。
+// 呃唔到我 —— 手机模拟器前端（依赖 engine.js 的全局 PERSONAS / 函数）
+// 形态：两段式。第一段固定是假注册（钩子消息 → 5 步注册流程）；
+// 第二段抽卡，随机一个场景——电话 或 退款/返利，只玩一个；打完出总复盘。
+// 演练中零提示：唯一声明是打开时一次弹窗“本游戏不收集任何人的信息”。
 
-let session = null;
+let session = null;          // 当前演练（第 2 段）的会话
+let regSession = null;       // 第 1 段注册的会话（只借用它的表单判定逻辑）
 let currentPersona = null;
 let hellMode = false;
 let timerId = null;
-let lastUserReceipt = null; // 最后一条用户消息的“已读”标记
-let evidenceHintShown = false;
+let callTimerId = null;
+let callSeconds = 0;
+let lastUserReceipt = null;
+let voiceMode = false;       // 电话场景：骗子消息以语音条呈现
+let aiWaiting = false;
+let aiStarting = false;
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -20,10 +26,119 @@ const nowTime = () => {
   const d = new Date();
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// ---------- localStorage：只记“练过什么”（演练记录），不记打卡、不记榜 ----------
+// ---------- 扁平插画头像（内联 SVG，无外部依赖，无真实人脸） ----------
+const SKIN = { a: "#f6c89f", b: "#eec39a", c: "#f0c49b" };
+function avatarSVG(cfg, size) {
+  size = size || 40;
+  const bg = cfg.bg, hair = cfg.hair || "#3f2d20", skin = cfg.skin || SKIN.a;
+  const shirt = cfg.shirt || "#e5e7eb";
+  let hairSvg = "";
+  if (cfg.hairStyle === "short") {
+    hairSvg = `<path d="M21 40 Q20 22 36 22 Q52 22 51 40 Q48 30 36 30 Q24 30 21 40 Z" fill="${hair}"/>`;
+  } else if (cfg.hairStyle === "side") {
+    hairSvg = `<path d="M20 38 Q18 20 36 20 Q54 20 52 32 Q46 24 36 25 Q26 26 24 36 Q22 40 20 38 Z" fill="${hair}"/>`;
+  } else if (cfg.hairStyle === "long") {
+    hairSvg = `<path d="M20 44 Q18 20 36 20 Q54 20 52 44 L52 52 L46 52 L46 36 Q44 28 36 28 Q28 28 26 36 L26 52 L20 52 Z" fill="${hair}"/>`;
+  } else if (cfg.hairStyle === "cap") {
+    hairSvg = `<path d="M21 34 Q21 19 36 19 Q51 19 51 34 L51 36 L21 36 Z" fill="${cfg.capColor || "#2563eb"}"/><rect x="18" y="33" width="36" height="6" rx="3" fill="${cfg.capColor || "#2563eb"}"/>`;
+  } else if (cfg.hairStyle === "police") {
+    hairSvg = `<path d="M21 33 Q21 18 36 18 Q51 18 51 33 L51 35 L21 35 Z" fill="#1e3a8a"/><rect x="17" y="32" width="38" height="6" rx="3" fill="#172554"/><circle cx="36" cy="26" r="4.5" fill="#fbbf24"/><text x="36" y="29" font-size="6" text-anchor="middle" fill="#92400e">★</text>`;
+  } else if (cfg.hairStyle === "grad") {
+    hairSvg = `<polygon points="36,13 59,24 36,35 13,24" fill="#111827"/><rect x="29" y="33" width="14" height="6" fill="#111827"/><line x1="56" y1="25" x2="56" y2="38" stroke="#f59e0b" stroke-width="2"/><circle cx="56" cy="40" r="2.5" fill="#f59e0b"/>`;
+  }
+  let accSvg = "";
+  if (cfg.acc === "headset") {
+    accSvg = `<path d="M22 38 A14 14 0 0 1 50 38" fill="none" stroke="#111827" stroke-width="3"/><rect x="18" y="34" width="7" height="11" rx="3" fill="#111827"/><rect x="47" y="34" width="7" height="11" rx="3" fill="#111827"/><path d="M50 45 Q50 50 43 50" fill="none" stroke="#111827" stroke-width="2.5"/><circle cx="42" cy="50" r="2.5" fill="#111827"/>`;
+  } else if (cfg.acc === "glasses") {
+    accSvg = `<circle cx="29" cy="38" r="5.5" fill="none" stroke="#111827" stroke-width="2"/><circle cx="43" cy="38" r="5.5" fill="none" stroke="#111827" stroke-width="2"/><line x1="34.5" y1="38" x2="37.5" y2="38" stroke="#111827" stroke-width="2"/>`;
+  } else if (cfg.acc === "heart") {
+    accSvg = `<path d="M56 52 c-2-3-6-3-6 0 c0 2.5 3 4.5 6 6 c3-1.5 6-3.5 6-6 c0-3-4-3-6 0z" fill="#f472b6" transform="translate(-2,-4) scale(.9)"/>`;
+  } else if (cfg.acc === "chart") {
+    accSvg = `<polyline points="52,56 58,50 63,53 69,44" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><polygon points="69,44 64,44 69,49" fill="#fff"/>`;
+  } else if (cfg.acc === "box") {
+    accSvg = `<rect x="52" y="52" width="14" height="12" rx="2" fill="#fff"/><line x1="59" y1="52" x2="59" y2="64" stroke="#0284c7" stroke-width="2"/>`;
+  } else if (cfg.acc === "coin") {
+    accSvg = `<circle cx="59" cy="58" r="8" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/><text x="59" y="62" font-size="10" text-anchor="middle" fill="#92400e" font-weight="bold">¥</text>`;
+  }
+  const tie = cfg.tie ? `<polygon points="36,58 31,64 36,72 41,64" fill="${cfg.tie}"/>` : "";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">` +
+    `<rect width="72" height="72" fill="${bg}"/>` +
+    `<path d="M16 72 Q16 54 36 54 Q56 54 56 72 Z" fill="${shirt}"/>` + tie +
+    `<circle cx="36" cy="38" r="15" fill="${skin}"/>` + hairSvg +
+    `<circle cx="30" cy="38" r="1.8" fill="#1f2937"/><circle cx="42" cy="38" r="1.8" fill="#1f2937"/>` +
+    `<path d="M31 46 Q36 50 41 46" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round"/>` +
+    accSvg + `</svg>`;
+}
+
+const AVATARS = {
+  refund:  { bg: "#2563eb", hairStyle: "short", hair: "#1f2937", acc: "headset", shirt: "#dbeafe" },
+  police:  { bg: "#1e3a8a", hairStyle: "police", shirt: "#1e40af", tie: "#fbbf24" },
+  rebate:  { bg: "#ea580c", hairStyle: "cap", capColor: "#f59e0b", acc: "coin", shirt: "#ffedd5" },
+  pig:     { bg: "#be185d", hairStyle: "side", hair: "#111827", acc: "heart", shirt: "#fbcfe8", tie: "#111827" },
+  boss:    { bg: "#7c3aed", hairStyle: "side", hair: "#374151", acc: "glasses", shirt: "#ede9fe", tie: "#7c3aed" },
+  invest:  { bg: "#059669", hairStyle: "short", hair: "#111827", acc: "chart", shirt: "#d1fae5", tie: "#059669" },
+  courier: { bg: "#0284c7", hairStyle: "cap", capColor: "#0369a1", acc: "box", shirt: "#e0f2fe" },
+  child:   { bg: "#db2777", hairStyle: "grad", shirt: "#fce7f3" },
+  helper:  { bg: "#ea580c", hairStyle: "cap", capColor: "#f59e0b", acc: "coin", shirt: "#ffedd5" },
+  teacher: { bg: "#059669", hairStyle: "short", hair: "#111827", acc: "chart", shirt: "#d1fae5", tie: "#059669" },
+  user:    { bg: "#2563eb", hairStyle: "short", hair: "#1f2937", shirt: "#dbeafe" },
+};
+function avatarFor(id, size) {
+  return avatarSVG(AVATARS[id] || AVATARS.user, size || 40);
+}
+const SHIELD_SVG = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="#f59e0b"/><path d="M12 5.5l5.2 2v4c0 3.4-2.2 6.4-5.2 7.5-3-1.1-5.2-4.1-5.2-7.5v-4l5.2-2z" fill="#111827"/><path d="M12 8l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6L11 10.2 12 8z" fill="#fbbf24"/></svg>`;
+
+// ---------- 流程归类：8 个人设 → 电话 / 注册 / 退款·返利 ----------
+const FLOW_MAP = {
+  phone:  { label: "电话", icon: "📞", personas: ["police", "child", "boss"] },
+  refund: { label: "退款 / 返利", icon: "🧾", personas: ["refund", "courier", "pig"] },
+};
+const REG_THEMES = ["rebate", "invest"]; // 第 1 段注册：两种注册表单随机一种
+const REG_THEME_META = {
+  rebate: {
+    contactId: "helper", contactName: "返利助手",
+    hook: "您有一笔返利待领取，完成注册后即可到账。",
+    linkTitle: "领取返利 · 立即注册", linkSub: "完成注册，返利马上到账",
+    formTitle: "注册领取返利",
+    steps: [
+      { excuse: "完善信息即可领取", fields: ["nick", "email"] },
+      { excuse: "手机号用来验证身份，验证后到账", fields: ["phone"] },
+      { excuse: "实名认证，保障资金安全", fields: ["idcard"] },
+      { excuse: "返利直接打到这张卡", fields: ["bank"] },
+      { excuse: "最后一步，验证一下是本人操作", fields: ["sms"] },
+    ],
+  },
+  invest: {
+    contactId: "teacher", contactName: "张老师",
+    hook: "VIP 内幕班今晚开班，先完成注册，老师单独带你。",
+    linkTitle: "注册 VIP 会员", linkSub: "完成注册，今晚开课",
+    formTitle: "注册 VIP 会员",
+    steps: [
+      { excuse: "完善信息，老师才能单独带你", fields: ["nick", "email"] },
+      { excuse: "手机号用来接收开课提醒", fields: ["phone"] },
+      { excuse: "实名认证，保障资金安全", fields: ["idcard"] },
+      { excuse: "收益直接打到这张卡", fields: ["bank"] },
+      { excuse: "最后一步，验证一下是本人操作", fields: ["sms"] },
+    ],
+  },
+};
+const FIELD_META = {
+  nick:   { label: "昵称", ic: "👤", placeholder: "随便起个名字" },
+  email:  { label: "邮箱", ic: "✉️", placeholder: "用来收通知" },
+  phone:  { label: "手机号", ic: "📱", placeholder: "11 位手机号" },
+  idcard: { label: "身份证号", ic: "🪪", placeholder: "18 位身份证号" },
+  bank:   { label: "银行卡号", ic: "💳", placeholder: "银行卡号" },
+  sms:    { label: "短信验证码", ic: "🔢", placeholder: "6 位验证码" },
+};
+const FAKE_DATA = {
+  nick: "演练用户", email: "demo@example.com", phone: "13800000000",
+  idcard: "110101199001010000", bank: "6222000000000000", sms: "482913",
+};
+
+// ---------- localStorage：只记“练过什么”（演练记录） ----------
 const RECORD_KEY = "fangpian_records";
-const HINT_KEY = "fangpian_hints_seen";
 function loadRecords() {
   try { return JSON.parse(localStorage.getItem(RECORD_KEY) || "[]"); } catch (e) { return []; }
 }
@@ -35,16 +150,8 @@ function saveRecord(r) {
 function playedPersonaIds() {
   return [...new Set(loadRecords().map((r) => r.personaId))];
 }
-function hintsSeen() {
-  try { return localStorage.getItem(HINT_KEY) === "1"; } catch (e) { return false; }
-}
-function markHintsSeen() {
-  try { localStorage.setItem(HINT_KEY, "1"); } catch (e) {}
-}
 
-// ---------- AI 模式设置（BYOK）：Key 只存在浏览器 localStorage，绝不发给我们的服务器 ----------
-let aiWaiting = false;
-let aiStarting = false;
+// ---------- AI 模式设置（BYOK）：Key 只存在浏览器 localStorage ----------
 const AI_KEY = "fangpian_ai_key";
 const AI_BASE_KEY = "fangpian_ai_base";
 const AI_MODEL_KEY = "fangpian_ai_model";
@@ -65,7 +172,6 @@ function getAiSettings() {
     hasKey: key.length > 0,
   };
 }
-// 只有开了开关且填了 Key 才会真的启用 AI；否则返回 null（走剧本模式）
 function buildAiSessionOpts() {
   const s = getAiSettings();
   if (!s.enabled || !s.hasKey) return null;
@@ -85,93 +191,382 @@ function renderAiSettings() {
   if (!$("aiBaseUrl").value) $("aiBaseUrl").value = s.baseUrl;
   if (!$("aiModel").value) $("aiModel").value = s.model;
   $("aiKey").value = "";
-  $("aiKey").placeholder = s.hasKey ? "已保存 " + maskedKey(s.apiKey) + "（留空不改）" : "粘贴你的 Key（只存在你的浏览器里）";
+  $("aiKey").placeholder = s.hasKey ? "已保存 " + maskedKey(s.apiKey) + "（留空不改）" : "粘贴你的 Key";
   const st = $("aiStatus");
-  if (!s.enabled) {
-    st.textContent = "AI 模式未开启：现在玩的是剧本模式，骗子按写好的剧本演。";
-  } else if (!s.hasKey) {
-    st.textContent = "⚠ AI 模式已开启，但还没填 Key——演练会先用剧本模式，填了 Key 才能让 AI 骗你。";
-  } else {
-    st.textContent = "✓ AI 模式已开启，Key 已保存 " + maskedKey(s.apiKey) + "。";
-  }
+  if (!s.enabled) st.textContent = "AI 模式未开启：现在玩的是剧本模式。";
+  else if (!s.hasKey) st.textContent = "⚠ AI 模式已开启，但还没填 Key——填了 Key 才能让 AI 骗你。";
+  else st.textContent = "✓ AI 模式已开启，Key 已保存 " + maskedKey(s.apiKey) + "。Key 只存在你的浏览器里。";
 }
 
-// 输入中提示：等 AI 回复时显示“对方正在输入…”
-let typingRow = null;
-function showTyping() {
-  hideTyping();
-  typingRow = el("div", "typing-row");
-  typingRow.appendChild(el("span", "typing-dot", "●"));
-  typingRow.appendChild(el("span", "typing-dot", "●"));
-  typingRow.appendChild(el("span", "typing-dot", "●"));
-  typingRow.appendChild(el("span", "typing-text", "对方正在输入…"));
-  $("chatLog").appendChild(typingRow);
-  $("chatLog").scrollTop = $("chatLog").scrollHeight;
+// ---------- 屏幕切换 / 状态栏时钟 ----------
+const SCREENS = ["screenHook", "screenReg", "screenDraw", "screenCall", "screenOrder", "screenChat", "screenReport", "screenEncy", "screenRecords"];
+function showScreen(id) {
+  SCREENS.forEach((s) => $(s).classList.toggle("hidden", s !== id));
+  const sc = $(id);
+  if (sc) sc.scrollTop = 0;
+  if (id !== "screenEncy" && id !== "screenRecords") lastScreen = id;
 }
-function hideTyping() {
-  if (typingRow) { typingRow.remove(); typingRow = null; }
-}
-function setInputDisabled(disabled) {
-  $("freeInput").disabled = disabled;
-  $("sendBtn").disabled = disabled;
+function tickClock() {
+  const t = $("statusTime");
+  if (t) t.textContent = nowTime();
 }
 
-function show(view) {
-  ["homeView", "chatView", "reportView", "encyclopediaView", "recordsView"].forEach((id) => {
-    $(id).classList.toggle("hidden", id !== view);
-  });
-  window.scrollTo(0, 0);
-}
+// ---------- 旅程状态 ----------
+const journey = {
+  regThemeId: null,      // 第 1 段用的注册主题（rebate / invest）
+  regScore: 0,
+  regFormResults: [],    // 第 1 段表单判定结果（供复盘）
+  regQuit: false,
+  drawnFlow: null,
+  drawnPersonaId: null,
+};
 
+function clearTimers() {
+  if (timerId) { clearInterval(timerId); timerId = null; }
+  if (callTimerId) { clearInterval(callTimerId); callTimerId = null; }
+}
+// 只清倒计时（不碰通话计时）
 function clearTimer() {
   if (timerId) { clearInterval(timerId); timerId = null; }
 }
 
-// ---------- 首页 ----------
-function renderHome() {
-  clearTimer();
-  const played = playedPersonaIds();
-  const line = $("playedLine");
-  if (played.length > 0) {
-    const names = played.map((id) => getPersona(id).name).join("、");
-    line.textContent = "你已经练过 " + played.length + " / " + PERSONAS.length + " 个人设：" + names;
+// ---------- 开场：唯一声明弹窗 ----------
+function showPopup() {
+  $("popupOverlay").classList.remove("hidden");
+}
+
+// ---------- 第 1 段：钩子聊天 → 注册 ----------
+// 一打开，钩子消息立刻接上：对方先发一条，带着钩子，再出现注册入口卡片。
+function renderHook() {
+  const themeId = REG_THEMES[Math.floor(Math.random() * REG_THEMES.length)];
+  journey.regThemeId = themeId;
+  const meta = REG_THEME_META[themeId];
+  $("hookAvatar").innerHTML = avatarFor(meta.contactId, 40);
+  $("hookName").textContent = meta.contactName;
+  const log = $("hookLog");
+  log.innerHTML = "";
+  showScreen("screenHook");
+  // 对方正在输入… 随后钩子消息滑入
+  const typing = el("div", "typing-row");
+  typing.appendChild(el("span", "typing-dot", "●"));
+  typing.appendChild(el("span", "typing-dot", "●"));
+  typing.appendChild(el("span", "typing-dot", "●"));
+  log.appendChild(typing);
+  setTimeout(() => {
+    typing.remove();
+    const row = el("div", "msg scammer");
+    const avatar = el("span", "avatar-slot");
+    avatar.innerHTML = avatarFor(meta.contactId, 34);
+    const body = el("div", "msg-body");
+    body.appendChild(el("div", "bubble", meta.hook));
+    const m = el("div", "msg-meta");
+    m.appendChild(el("span", "msg-time", nowTime()));
+    body.appendChild(m);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    log.appendChild(row);
+    const card = el("button", "link-card");
+    card.innerHTML = `<span class="link-card-ic">🎁</span><span><span class="link-card-title">${meta.linkTitle}</span><span class="link-card-sub" style="display:block">${meta.linkSub}</span></span><span class="link-card-arrow">›</span>`;
+    card.addEventListener("click", () => openRegWizard(null, null, () => {
+      showDraw();
+    }));
+    log.appendChild(card);
+    log.scrollTop = log.scrollHeight;
+  }, 900);
+}
+
+// ---------- 注册流程：多步，每步一个借口，一步步索要更多信息 ----------
+// session: 借用一个人设会话的表单判定（stepIndex 指向它的表单步骤）；
+// onDone: 全部字段判完后回调。表单步骤的 form 来自对应人设的 step.form。
+function openRegWizard(inDrillSession, inDrillForm, onDone) {
+  const themeId = journey.regThemeId || "rebate";
+  const meta = REG_THEME_META[themeId];
+  let wizSession, form;
+  if (inDrillSession) {
+    wizSession = inDrillSession;
+    form = inDrillForm;
   } else {
-    line.textContent = "8 个人设，难度 2–5 星——抽之前不知道是谁，玩的就是新鲜刺激。";
+    // 第 1 段：用对应主题人设的表单（两个主题的表单步骤都在 steps[2]）
+    regSession = createSession(themeId, { hell: false });
+    regSession.stepIndex = 2;
+    wizSession = regSession;
+    form = currentStep(regSession).form;
   }
-  $("hellToggle").checked = hellMode;
-  renderAiSettings();
-  show("homeView");
+  const steps = meta.steps;
+  let stepIdx = 0;
+  const judged = {}; // fieldId -> true（本轮已判）
+  $("regTitle").textContent = form.title;
+  $("regDone").classList.add("hidden");
+  $("regStepCard").classList.remove("hidden");
+  showScreen("screenReg");
+
+  const renderStep = () => {
+    const step = steps[stepIdx];
+    $("regProgressText").textContent = "第 " + (stepIdx + 1) + " 步 / 共 " + steps.length + " 步";
+    $("regProgressFill").style.width = ((stepIdx) / steps.length * 100) + "%";
+    $("regExcuse").textContent = step.excuse;
+    const box = $("regFields");
+    box.innerHTML = "";
+    step.fields.forEach((fid) => {
+      const f = form.fields.find((x) => x.id === fid);
+      const fm = FIELD_META[fid];
+      const wrap = el("div", "reg-field" + (f.ok ? "" : " overreach"));
+      wrap.appendChild(el("div", "reg-field-label", ""));
+      wrap.querySelector(".reg-field-label").innerHTML = `<span class="field-ic">${fm.ic}</span>${fm.label}`;
+      const input = el("input");
+      input.type = "text";
+      input.placeholder = fm.placeholder;
+      input.maxLength = 40;
+      input.autocomplete = "off";
+      wrap.appendChild(input);
+      const btns = el("div", "reg-field-btns");
+      const giveBtn = el("button", "btn primary", "提供");
+      const refuseBtn = el("button", "btn refuse", "拒绝提供");
+      const verdict = el("div", "reg-field-verdict hidden");
+      const judge = (filled) => {
+        if (judged[fid] || !wizSession || wizSession.ended) return;
+        const res = judgeFormField(wizSession, fid, filled);
+        if (!res) return;
+        judged[fid] = true;
+        input.disabled = true;
+        giveBtn.disabled = true;
+        refuseBtn.disabled = true;
+        verdict.classList.remove("hidden");
+        if (res.correct === true) {
+          verdict.classList.add("good");
+          verdict.textContent = "✓ " + (res.delta > 0 ? "+" + res.delta + " 分" : "+0 分");
+        } else if (res.correct === false) {
+          verdict.classList.add("bad");
+          verdict.textContent = "✗ " + res.delta + " 分";
+        } else {
+          verdict.classList.add("neutral");
+          verdict.textContent = "+0 分";
+        }
+        updateJourneyScore();
+        checkStepDone();
+      };
+      giveBtn.addEventListener("click", () => judge(true));
+      refuseBtn.addEventListener("click", () => judge(false));
+      btns.appendChild(giveBtn);
+      btns.appendChild(refuseBtn);
+      wrap.appendChild(btns);
+      wrap.appendChild(verdict);
+      box.appendChild(wrap);
+    });
+    // 重新触发滑入动画
+    const card = $("regStepCard");
+    card.style.animation = "none";
+    void card.offsetWidth;
+    card.style.animation = "";
+  };
+
+  const checkStepDone = () => {
+    const step = steps[stepIdx];
+    if (!step.fields.every((fid) => judged[fid])) return;
+    setTimeout(() => {
+      stepIdx++;
+      if (stepIdx >= steps.length) {
+        finishWizard(false);
+      } else {
+        renderStep();
+      }
+    }, 450);
+  };
+
+  const finishWizard = (quit) => {
+    if (!inDrillSession) {
+      journey.regQuit = quit;
+      journey.regScore = wizSession.score;
+      journey.regFormResults = Object.values(wizSession.formJudged);
+    }
+    $("regProgressFill").style.width = "100%";
+    $("regStepCard").classList.add("hidden");
+    const done = $("regDone");
+    done.classList.remove("hidden");
+    if (quit) {
+      $("regDoneIcon").textContent = "✕";
+      $("regDoneTitle").textContent = "注册已退出";
+      $("regDoneSub").textContent = "你没继续往下填。接下来，抽一个场景继续。";
+    } else {
+      $("regDoneIcon").textContent = "✓";
+      $("regDoneTitle").textContent = "注册成功";
+      $("regDoneSub").textContent = "接下来，抽一个场景——你不知道下一个是谁。";
+    }
+    $("regDoneBtn").textContent = inDrillSession ? "返回聊天 →" : "抽一个场景 →";
+    $("regDoneBtn").onclick = () => {
+      if (inDrillSession) {
+        showScreen(voiceMode ? "screenCall" : "screenChat");
+        if (onDone) onDone();
+      } else {
+        onDone();
+      }
+    };
+  };
+
+  $("regAutoBtn").onclick = () => {
+    // 自动填写：把本步还没判的字段按“提供”判定（越界字段会扣分，这正是要教的）
+    const step = steps[stepIdx];
+    step.fields.forEach((fid) => {
+      if (judged[fid]) return;
+      const res = judgeFormField(wizSession, fid, true);
+      if (!res) return;
+      judged[fid] = true;
+    });
+    document.querySelectorAll("#regFields .reg-field").forEach((wrap, i) => {
+      const fid = step.fields[i];
+      const inp = wrap.querySelector("input");
+      const r = wizSession.formJudged[fid];
+      if (!r) return;
+      inp.value = FAKE_DATA[fid] || "";
+      inp.disabled = true;
+      wrap.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      const v = wrap.querySelector(".reg-field-verdict");
+      v.classList.remove("hidden");
+      if (r.correct === true) { v.classList.add("good"); v.textContent = "✓ +" + r.delta + " 分"; }
+      else if (r.correct === false) { v.classList.add("bad"); v.textContent = "✗ " + r.delta + " 分"; }
+      else { v.classList.add("neutral"); v.textContent = "+0 分"; }
+    });
+    updateJourneyScore();
+    checkStepDone();
+  };
+
+  $("regQuitBtn").onclick = () => {
+    refuseRemainingForm(wizSession);
+    Object.keys(wizSession.formJudged).forEach((fid) => { judged[fid] = true; });
+    updateJourneyScore();
+    finishWizard(true);
+  };
+
+  renderStep();
 }
 
-function drawRandom() {
-  const id = randomPersonaId();
-  startDrill(id, hellMode);
+function updateJourneyScore() {
+  const s = (regSession ? regSession.score : 0) + (session ? session.score : 0);
+  const chip = voiceMode ? $("callScore") : $("chatScore");
+  if (chip) chip.textContent = s + " 分";
 }
 
-// ---------- 演练 ----------
-async function startDrill(personaId, hell) {
+// ---------- 第 2 段：抽卡 ----------
+// 随机抽一个场景——电话 或 退款/返利，抽到哪个玩哪个，只玩一个。
+function showDraw() {
+  const cards = $("drawCards");
+  cards.innerHTML = "";
+  const flows = Object.keys(FLOW_MAP);
+  flows.forEach((key) => {
+    const c = el("div", "draw-card");
+    c.innerHTML = `<span class="draw-card-ic">${FLOW_MAP[key].icon}</span><span>${FLOW_MAP[key].label}</span>`;
+    cards.appendChild(c);
+  });
+  $("drawBtn").classList.remove("hidden");
+  $("drawResult").classList.add("hidden");
+  showScreen("screenDraw");
+}
+
+function drawScene() {
+  const flows = Object.keys(FLOW_MAP);
+  const flowKey = flows[Math.floor(Math.random() * flows.length)];
+  const personaIds = FLOW_MAP[flowKey].personas;
+  const personaId = personaIds[Math.floor(Math.random() * personaIds.length)];
+  journey.drawnFlow = flowKey;
+  journey.drawnPersonaId = personaId;
+  const cards = [...$("drawCards").children];
+  $("drawBtn").classList.add("hidden");
+  let n = 0;
+  const total = 14;
+  const iv = setInterval(() => {
+    cards.forEach((c) => c.classList.remove("lit"));
+    cards[n % cards.length].classList.add("lit");
+    n++;
+    if (n >= total) {
+      clearInterval(iv);
+      const winIdx = flows.indexOf(flowKey);
+      cards.forEach((c) => c.classList.remove("lit"));
+      cards[winIdx].classList.add("picked");
+      const p = getPersona(personaId);
+      $("drawAvatar").innerHTML = avatarFor(p.id, 84);
+      $("drawFlow").textContent = FLOW_MAP[flowKey].icon + " " + FLOW_MAP[flowKey].label;
+      $("drawName").textContent = p.name;
+      $("drawResult").classList.remove("hidden");
+    }
+  }, 90);
+}
+
+function startDrawnScene() {
+  const p = getPersona(journey.drawnPersonaId);
+  if (journey.drawnFlow === "phone") {
+    startCall(p);
+  } else if (p.id === "refund") {
+    showOrder(p);
+  } else {
+    startChatDrill(p);
+  }
+}
+
+// ---------- 电话场景：来电 → 接听 → 通话 ----------
+function startCall(persona) {
+  currentPersona = persona;
+  voiceMode = true;
+  $("callAvatar").innerHTML = avatarFor(persona.id, 96);
+  $("callName").textContent = persona.name;
+  $("callNumber").textContent = persona.id === "child" ? "新号码 138****5200" : persona.id === "police" ? "010-****110" : "视频通话";
+  $("callRinging").classList.remove("hidden");
+  $("callActive").classList.add("hidden");
+  showScreen("screenCall");
+}
+
+function answerCall() {
+  const p = currentPersona;
+  $("callRinging").classList.add("hidden");
+  $("callActive").classList.remove("hidden");
+  $("callAvatar2").innerHTML = avatarFor(p.id, 40);
+  $("callName2").textContent = p.name;
+  $("callLog").innerHTML = "";
+  $("callChoiceBar").innerHTML = "";
+  callSeconds = 0;
+  $("callTimer").textContent = "00:00";
+  clearTimers();
+  callTimerId = setInterval(() => {
+    callSeconds++;
+    $("callTimer").textContent = String(Math.floor(callSeconds / 60)).padStart(2, "0") + ":" + String(callSeconds % 60).padStart(2, "0");
+  }, 1000);
+  startDrillSession(p.id);
+}
+
+function declineCall() {
+  const p = currentPersona;
+  session = createSession(p.id, { hell: hellMode, ai: null });
+  hangUp(session);
+  finishDrill();
+}
+
+// ---------- 退款场景：淘宝订单页 ----------
+function showOrder(persona) {
+  currentPersona = persona;
+  voiceMode = false;
+  $("orderNotice").innerHTML = `<span class="order-notice-ic">💬</span><span><strong>官方客服：</strong>您的退款申请被拒绝了，需要重新提交。</span>`;
+  $("orderTimeline").innerHTML = `<div class="order-timeline-title">退款进度</div><ul><li>● 12月03日 申请退款 ¥1,980.00</li><li>● 12月04日 审核中</li><li>● <strong style="color:#b91c1c">12月05日 退款被拒绝</strong></li></ul>`;
+  $("orderDetailBody").innerHTML = `<p style="margin:0 0 8px">退款金额：<strong>¥1,980.00</strong></p><p style="margin:0 0 8px">退款原因：商品质量问题</p><p style="margin:0 0 8px">审核结果：<strong style="color:#b91c1c">已拒绝</strong></p><p style="margin:0">如有疑问，请联系官方客服核实。</p>`;
+  showScreen("screenOrder");
+}
+
+// ---------- 演练会话（聊天 / 通话共用） ----------
+async function startDrillSession(personaId) {
   if (aiStarting) return;
   aiStarting = true;
-  clearTimer();
+  clearTimer(); // 只清倒计时，不碰通话计时
   currentPersona = getPersona(personaId);
-  session = createSession(personaId, { hell: !!hell, ai: buildAiSessionOpts() });
-  evidenceHintShown = false;
+  session = createSession(personaId, { hell: !!hellMode, ai: buildAiSessionOpts() });
   lastUserReceipt = null;
-  $("chatTitle").textContent = "正在与“" + currentPersona.name + "”对话";
-  $("chatSubtitle").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "") + " · 模拟演练";
-  $("chatLog").innerHTML = "";
-  $("scoreNow").textContent = "得分 0";
-  $("endBar").classList.add("hidden");
-  $("inputBar").classList.remove("hidden");
-  setInputDisabled(false);
-  // 新手提示：第一次演练才出现
-  const hint = $("chatHint");
-  if (!hintsSeen()) {
-    hint.classList.remove("hidden");
-  } else {
-    hint.classList.add("hidden");
+  const log = voiceMode ? $("callLog") : $("chatLog");
+  log.innerHTML = "";
+  const bar = voiceMode ? $("callChoiceBar") : $("choiceBar");
+  bar.innerHTML = "";
+  if (!voiceMode) {
+    $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
+    $("chatName").textContent = currentPersona.name;
+    $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
   }
-  // AI 模式：第一条消息由大模型生成；失败则明确提示并切回剧本
+  updateScore();
   if (session.aiActive) {
     showTyping();
     const gen = await aiStageMessage(session, null, null);
@@ -181,35 +576,94 @@ async function startDrill(personaId, hell) {
         aiText: gen.text, aiFlags: gen.flags, aiGenerated: true,
       }));
     } else {
-      addSystemMsg("⚠ AI 调用失败，已切回剧本模式（骗子照剧本演）。");
+      addSystemMsg("AI 调用失败，已切回剧本模式。");
       renderStepMessage(currentStep(session));
     }
   } else {
     const s = getAiSettings();
     if (s.enabled && !s.hasKey) {
-      addSystemMsg("💡 AI 模式已开启但未填 Key，本次演练使用剧本模式。去首页填 Key 即可让 AI 骗你。");
+      addSystemMsg("AI 模式已开启但未填 Key，本次演练使用剧本模式。");
     }
     renderStepMessage(currentStep(session));
   }
-  show("chatView");
+  showScreen(voiceMode ? "screenCall" : "screenChat");
   updateScore();
   aiStarting = false;
 }
 
+function startChatDrill(persona) {
+  currentPersona = persona;
+  voiceMode = false;
+  startDrillSession(persona.id);
+}
+
+function activeLog() {
+  return voiceMode ? $("callLog") : $("chatLog");
+}
+function activeChoiceBar() {
+  return voiceMode ? $("callChoiceBar") : $("choiceBar");
+}
+function activeTimerWrap() {
+  return voiceMode ? $("callTimerWrap") : $("chatTimerWrap");
+}
+function setInputDisabled(disabled) {
+  const inp = voiceMode ? $("callFreeInput") : $("freeInput");
+  const btn = voiceMode ? $("callSendBtn") : $("sendBtn");
+  inp.disabled = disabled;
+  btn.disabled = disabled;
+}
+
+// 对方正在输入…
+let typingRow = null;
+function showTyping() {
+  hideTyping();
+  typingRow = el("div", "typing-row");
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-dot", "●"));
+  typingRow.appendChild(el("span", "typing-text", "对方正在输入…"));
+  activeLog().appendChild(typingRow);
+  activeLog().scrollTop = activeLog().scrollHeight;
+}
+function hideTyping() {
+  if (typingRow) { typingRow.remove(); typingRow = null; }
+}
+
 function addMsg(text, who) {
-  const log = $("chatLog");
+  const log = activeLog();
   const row = el("div", "msg " + who);
-  const avatar = el("div", "avatar", who === "scammer" ? currentPersona.name[0] : "我");
-  if (who === "scammer") avatar.style.background = currentPersona.color;
+  const avatar = el("span", "avatar-slot");
+  avatar.innerHTML = who === "scammer" ? avatarFor(currentPersona.id, 34) : avatarFor("user", 34);
   const body = el("div", "msg-body");
-  const bubble = el("div", "bubble", text);
+  if (who === "scammer" && voiceMode) {
+    // 电话场景：骗子的话以语音条呈现（点一下可播放动画，下方附文字）
+    const dur = clamp(2 + Math.round(text.length / 6), 3, 20);
+    const vb = el("div", "voice-bubble");
+    const play = el("span", "voice-play", "▶");
+    const bars = el("span", "voice-bars");
+    for (let i = 0; i < 14; i++) {
+      const b = document.createElement("i");
+      b.style.height = (5 + Math.round(Math.random() * 14)) + "px";
+      bars.appendChild(b);
+    }
+    vb.appendChild(play);
+    vb.appendChild(bars);
+    vb.appendChild(el("span", "voice-dur", "0:" + String(dur).padStart(2, "0")));
+    vb.addEventListener("click", () => {
+      vb.classList.toggle("playing");
+      play.textContent = vb.classList.contains("playing") ? "❚❚" : "▶";
+    });
+    body.appendChild(vb);
+    body.appendChild(el("div", "voice-text", text));
+  } else {
+    body.appendChild(el("div", "bubble", text));
+  }
   const meta = el("div", "msg-meta");
   meta.appendChild(el("span", "msg-time", nowTime()));
   if (who === "user") {
     lastUserReceipt = el("span", "read-receipt", "✓ 已发送");
     meta.appendChild(lastUserReceipt);
   }
-  body.appendChild(bubble);
   body.appendChild(meta);
   row.appendChild(avatar);
   row.appendChild(body);
@@ -219,57 +673,54 @@ function addMsg(text, who) {
 }
 
 function addSystemMsg(text) {
-  const log = $("chatLog");
+  const log = activeLog();
   const row = el("div", "msg system");
   row.appendChild(el("div", "sys-bubble", text));
   log.appendChild(row);
   log.scrollTop = log.scrollHeight;
 }
 
-// 骗子消息：气泡 + 危险警示 + 标记按钮 + 证据卡片；AI 生成的消息带“✦ AI 生成”标记
+// 骗子消息：气泡 + 标记按钮 + 证据卡片；AI 生成的消息带“✦ AI 生成”标记。
+// 演练中零提示：没有危险标签、没有“模拟”戳、没有 inline 提示。
 function addScammerMsg(text, step, withFlag, aiGenerated) {
-  // 上一条用户消息标记为已读
   if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; }
   const row = addMsg(text, "scammer");
   if (aiGenerated) {
     row.querySelector(".msg-meta").appendChild(el("span", "ai-badge", "✦ AI 生成"));
   }
-  // 危险操作视觉警示：索要验证码、转账、卡号、垫付时亮红灯
-  if (/验证码|转账|卡号|垫付|充值|保证金|安全账户/.test(text)) {
-    const warn = el("div", "danger-chip", "⚠ 危险信号：对方在索要钱或验证码");
-    row.querySelector(".msg-body").appendChild(warn);
-  }
   if (withFlag === false) return;
   const tools = el("div", "msg-tools");
-  const flagBtn = el("button", "flag-btn", "🚩 这条可疑，标记一下");
+  const flagBtn = el("button", "flag-btn", "🚩 这条可疑");
   flagBtn.addEventListener("click", () => {
     if (session.ended) return;
     const n = markSuspicious(session);
     flagBtn.disabled = true;
-    flagBtn.textContent = n > 0 ? "✓ 已标记 " + n + " 个红旗（+" + n * 15 + " 分）" : "✓ 已标记（这条没有新红旗）";
+    flagBtn.textContent = n > 0 ? "✓ 已标记 " + n + " 个红旗" : "✓ 已标记";
     updateScore();
   });
   tools.appendChild(flagBtn);
   row.querySelector(".msg-body").appendChild(tools);
-  // 证据卡片（真假混杂）：第一次出现时给一句提示
   if (step && step.evidence) {
-    if (!evidenceHintShown) {
-      evidenceHintShown = true;
-      const tip = el("div", "inline-tip", "💡 收到“证据”了——先判断它是真的还是假的，再往下聊。");
-      row.querySelector(".msg-body").appendChild(tip);
-    }
     row.querySelector(".msg-body").appendChild(renderEvidence(step.evidence, "step-" + session.stepIndex));
   }
 }
 
-// 证据卡片：做得像真的（证件、截图、工牌的版式），但明确标注模拟；用户逐个判断真假
+// 证据卡片：完全拟真——去掉“模拟”戳和演练道具说明行；用户逐个判断真假
+function cleanEvidenceLines(lines) {
+  return (lines || []).filter((l) => !l.startsWith("⚠"));
+}
+function cleanEvidenceTitle(title) {
+  return (title || "").replace(/（模拟）/g, "").replace(/\(模拟\)/g, "");
+}
 function renderEvidence(ev, key) {
   const card = el("div", "evidence ev-" + ev.type);
-  const stamp = el("div", "ev-stamp", "模拟");
-  const title = el("div", "ev-title", "📎 " + ev.title);
+  if (ev.type === "police-id") {
+    card.appendChild(el("div", "ev-id-photo", "👮"));
+  }
+  card.appendChild(el("div", "ev-title", "📎 " + cleanEvidenceTitle(ev.title)));
   const body = el("div", "ev-body");
-  ev.lines.forEach((l) => body.appendChild(el("div", "ev-line", l)));
-  const note = el("div", "ev-note", ev.note || "这是真的还是假的？先判断，再决定。");
+  cleanEvidenceLines(ev.lines).forEach((l) => body.appendChild(el("div", "ev-line", l)));
+  card.appendChild(body);
   const judgeRow = el("div", "ev-judge");
   const btnReal = el("button", "btn ev-real", "✓ 这是真的");
   const btnFake = el("button", "btn ev-fake", "✗ 这是假的");
@@ -290,170 +741,45 @@ function renderEvidence(ev, key) {
   btnFake.addEventListener("click", () => onJudge(false));
   judgeRow.appendChild(btnReal);
   judgeRow.appendChild(btnFake);
-  card.appendChild(stamp);
-  card.appendChild(title);
-  card.appendChild(body);
-  card.appendChild(note);
   card.appendChild(judgeRow);
   card.appendChild(verdict);
   return card;
 }
 
-// 注册陷阱表单：字段一步步越界；所有输入只在本地模拟，不发送、不保存
-const FAKE_DATA = {
-  nick: "演练用户", email: "demo@example.com", phone: "13800000000",
-  idcard: "110101199001010000", bank: "6222000000000000", sms: "482913",
-};
-function renderFormCard(form) {
-  const card = el("div", "form-card");
-  card.appendChild(el("div", "form-title", "📝 " + form.title));
-  card.appendChild(el("div", "form-intro", form.intro));
-  card.appendChild(el("div", "form-privacy",
-    "🔒 本地模拟：所有输入只在你自己的浏览器里，不会发送到任何服务器，演练结束即丢弃。请勿输入真实个人信息。"));
-  card.appendChild(el("div", "form-hint",
-    "💡 这张表越填越过分——看看你在哪一步喊停。该给的给，不该给的点“拒绝提供”。"));
-  const fieldsBox = el("div", "form-fields");
-  const resolved = {};
-  const checkDone = () => {
-    if (formResolved(session)) {
-      doneBtn.disabled = false;
-      doneBtn.textContent = "填完了，继续 →";
-    }
-  };
-  form.fields.forEach((f) => {
-    const row = el("div", "form-row");
-    const label = el("label", "form-label", f.label + (f.ok ? "" : " ⚠"));
-    const input = el("input", "form-input");
-    input.type = "text";
-    input.placeholder = f.placeholder + "（请勿输入真实信息）";
-    input.maxLength = 40;
-    const giveBtn = el("button", "btn form-give", "提供");
-    const refuseBtn = el("button", "btn form-refuse", "拒绝提供");
-    const verdict = el("div", "form-verdict hidden");
-    const judge = (filled) => {
-      if (resolved[f.id] || !session || session.ended) return;
-      const res = judgeFormField(session, f.id, filled);
-      if (!res) return;
-      resolved[f.id] = true;
-      input.disabled = true;
-      giveBtn.disabled = true;
-      refuseBtn.disabled = true;
-      verdict.classList.remove("hidden");
-      if (res.correct === true) {
-        verdict.classList.add("good");
-        verdict.textContent = "✓ 判断正确（" + (res.delta >= 0 ? "+" : "") + res.delta + " 分）" + f.why;
-      } else if (res.correct === false) {
-        verdict.classList.add("bad");
-        verdict.textContent = "✗ 这项不该给（" + res.delta + " 分）" + f.why;
-      } else {
-        verdict.classList.add("neutral");
-        verdict.textContent = "这项给了也没事（+0 分）" + f.why;
-      }
-      updateScore();
-      checkDone();
-    };
-    giveBtn.addEventListener("click", () => judge(true));
-    refuseBtn.addEventListener("click", () => judge(false));
-    row.appendChild(label);
-    row.appendChild(input);
-    row.appendChild(giveBtn);
-    row.appendChild(refuseBtn);
-    row.appendChild(verdict);
-    fieldsBox.appendChild(row);
-  });
-  card.appendChild(fieldsBox);
-  const actions = el("div", "form-actions");
-  const fakeBtn = el("button", "btn", "🎲 一键填入模拟数据");
-  fakeBtn.addEventListener("click", () => {
-    // 用假数据演示：全部填入并按“提供”判定（越界字段会扣分，这正是要教的）
-    form.fields.forEach((f) => {
-      if (resolved[f.id]) return;
-      const res = judgeFormField(session, f.id, true);
-      if (!res) return;
-      resolved[f.id] = true;
-    });
-    card.querySelectorAll(".form-input").forEach((inp, i) => {
-      inp.value = FAKE_DATA[form.fields[i].id] || "模拟数据";
-      inp.disabled = true;
-    });
-    card.querySelectorAll(".form-give, .form-refuse").forEach((b) => { b.disabled = true; });
-    card.querySelectorAll(".form-verdict").forEach((v, i) => {
-      const f = form.fields[i];
-      const r = session.formJudged[f.id];
-      v.classList.remove("hidden");
-      if (r.correct === true) { v.classList.add("good"); v.textContent = "✓ 判断正确（+" + r.delta + " 分）" + f.why; }
-      else if (r.correct === false) { v.classList.add("bad"); v.textContent = "✗ 这项不该给（" + r.delta + " 分）" + f.why; }
-      else { v.classList.add("neutral"); v.textContent = "这项给了也没事（+0 分）" + f.why; }
-    });
-    fakeBtn.disabled = true;
-    updateScore();
-    checkDone();
-  });
-  const stopBtn = el("button", "btn danger", "⛔ 这表我不填了");
-  stopBtn.addEventListener("click", () => {
-    refuseRemainingForm(session);
-    card.querySelectorAll(".form-input, .form-give, .form-refuse, .form-actions button").forEach((b) => { b.disabled = true; });
-    card.querySelectorAll(".form-verdict").forEach((v, i) => {
-      const f = form.fields[i];
-      const r = session.formJudged[f.id];
-      if (!r) return;
-      v.classList.remove("hidden");
-      if (r.correct === true) { v.classList.add("good"); v.textContent = "✓ 拒绝得对（+" + r.delta + " 分）" + f.why; }
-      else { v.classList.add("neutral"); v.textContent = "这项拒绝了也没事（+0 分）" + f.why; }
-    });
-    updateScore();
-    checkDone();
-  });
-  const doneBtn = el("button", "btn primary", "填完了，继续 →");
-  doneBtn.disabled = true;
-  doneBtn.addEventListener("click", () => {
-    if (!formResolved(session)) return;
-    card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    addScammerMsg(form.reaction, null, false);
-    renderChoices(currentStep(session));
-  });
-  actions.appendChild(fakeBtn);
-  actions.appendChild(stopBtn);
-  actions.appendChild(doneBtn);
-  card.appendChild(actions);
-  return card;
-}
-
-// 倒计时：带视觉紧迫感；时间到了骗子换招
+// 倒计时：圆环进度（不再是纯数字条）
 function startStepTimer(step) {
   clearTimer();
   const secs = effectiveTimer(step, session.hell);
   if (!secs) return;
-  const bar = el("div", "timer-bar");
-  const fill = el("div", "timer-fill");
-  const label = el("div", "timer-label", "⏳ 对方在等你回复：" + secs + " 秒");
-  bar.appendChild(fill);
-  bar.appendChild(label);
-  $("chatLog").appendChild(bar);
-  $("chatLog").scrollTop = $("chatLog").scrollHeight;
+  const wrap = activeTimerWrap();
+  const C = 2 * Math.PI * 28;
+  wrap.innerHTML = `<div class="timer-ring" id="timerRing"><svg width="64" height="64" viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="28" fill="none" stroke-width="5"/><circle class="ring-fg" id="timerRingFg" cx="32" cy="32" r="28" fill="none" stroke-width="5" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><div class="timer-ring-num" id="timerRingNum">${secs}</div></div>`;
+  wrap.classList.remove("hidden");
   let left = secs;
+  const fg = $("timerRingFg");
   timerId = setInterval(() => {
     left--;
     if (left <= 0) {
       clearTimer();
+      wrap.classList.add("hidden");
       onTimeoutExpire();
       return;
     }
-    label.textContent = "⏳ 对方在等你回复：" + left + " 秒";
-    fill.style.width = (left / secs * 100) + "%";
+    $("timerRingNum").textContent = left;
+    fg.style.strokeDashoffset = String(C * (1 - left / secs));
+    if (left <= 10) $("timerRing").classList.add("urgent");
   }, 1000);
 }
 
 function onTimeoutExpire() {
   if (!session || session.ended) return;
-  addSystemMsg("⏰ 时间到！你犹豫太久了，对方换了个说法继续逼你（−5 分）");
+  addSystemMsg("对方换了个说法继续逼你（−5 分）");
   const res = onTimeout(session);
   updateScore();
   if (res.ended) { finishDrill(); return; }
   if (res.reply) addScammerMsg(res.reply, null, false);
   if (res.nextStep) {
     let step = res.nextStep;
-    // AI 模式下，超时后的下一阶段也由 AI 生成（失败则用剧本）
     if (session.aiActive) {
       aiStageMessage(session, null, null).then((gen) => {
         if (!session || session.ended) return;
@@ -466,19 +792,30 @@ function onTimeoutExpire() {
   } else renderChoices(currentStep(session));
 }
 
-// 渲染一步：剧情反转横幅 + 骗子消息 + 表单/倒计时 + 选项
-// AI 模式下用大模型生成的话术（step.aiText），否则用剧本原文
+// 渲染一步：剧情反转横幅 + 骗子消息 + 注册链接/倒计时 + 选项
 function renderStepMessage(step) {
   if (step.twist) {
     const banner = el("div", "twist-banner", step.twist.banner);
-    $("chatLog").appendChild(banner);
-    $("chatSubtitle").textContent = step.twist.newRole + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "") + " · 模拟演练";
+    activeLog().appendChild(banner);
+    if (voiceMode) $("callName2").textContent = step.twist.newRole;
+    else $("chatName").textContent = step.twist.newRole;
   }
   addScammerMsg(step.aiText || step.text, step, true, !!step.aiGenerated);
   if (step.form) {
-    $("chatLog").appendChild(renderFormCard(step.form));
-    $("chatLog").scrollTop = $("chatLog").scrollHeight;
-    return; // 表单没解决完不出现选项
+    // 表单步骤：聊天里只出现一个注册链接，点开进入多步注册流程
+    const card = el("button", "link-card");
+    card.innerHTML = `<span class="link-card-ic">📝</span><span><span class="link-card-title">${step.form.title}</span><span class="link-card-sub" style="display:block">点击打开填写</span></span><span class="link-card-arrow">›</span>`;
+    card.addEventListener("click", () => {
+      setInputDisabled(true);
+      openRegWizard(session, step.form, () => {
+        setInputDisabled(false);
+        addScammerMsg(step.form.reaction, null, false);
+        renderChoices(currentStep(session));
+      });
+    });
+    activeLog().appendChild(card);
+    activeLog().scrollTop = activeLog().scrollHeight;
+    return; // 注册没完成不出现选项
   }
   startStepTimer(step);
   renderChoices(step);
@@ -489,14 +826,13 @@ function addUserMsg(text) {
 }
 
 function renderChoices(step) {
-  const bar = $("choiceBar");
+  const bar = activeChoiceBar();
   bar.innerHTML = "";
   step.choices.forEach((c) => {
     const b = el("button", "choice " + c.kind, c.label);
     b.addEventListener("click", () => onUserReply(c.label, c.kind));
     bar.appendChild(b);
   });
-  // 最后一步加卧底选项：假装上当，套他的话
   if (step.finalAsk) {
     const b = el("button", "choice undercover", "🕵️ 假装上当，先套他的话");
     b.addEventListener("click", () => onUserReply("（你假装上当，顺着他的话往下套）", "undercover"));
@@ -505,12 +841,14 @@ function renderChoices(step) {
 }
 
 function updateScore() {
-  $("scoreNow").textContent = "得分 " + session.score + " · 已识破红旗 " + session.caught.size + " 个";
+  const total = (regSession ? regSession.score : 0) + (session ? session.score : 0);
+  const chip = voiceMode ? $("callScore") : $("chatScore");
+  if (chip) chip.textContent = total + " 分";
 }
 
 function advanceAfter(res, bonusKey) {
   if (res.aiFellBack) {
-    addSystemMsg("⚠ AI 调用失败，已切回剧本模式（骗子照剧本演）。");
+    addSystemMsg("AI 调用失败，已切回剧本模式。");
   }
   if (res.ended) {
     finishDrill();
@@ -518,9 +856,7 @@ function advanceAfter(res, bonusKey) {
   }
   if (res.reply) addScammerMsg(res.reply, null, false, !!res.aiReply);
   if (res.bonusEvidence) {
-    const log = $("chatLog");
-    const tip = el("div", "inline-tip", "🕵️ 卧底成功！对方得意忘形，又发来一份“证据”——先判断真假。");
-    log.appendChild(tip);
+    const log = activeLog();
     log.appendChild(renderEvidence(res.bonusEvidence, bonusKey));
   }
   if (res.nextStep) renderStepMessage(res.nextStep);
@@ -531,12 +867,12 @@ function advanceAfter(res, bonusKey) {
 async function onUserReply(text, kind) {
   if (!session || session.ended || aiWaiting) return;
   clearTimer();
+  activeTimerWrap().classList.add("hidden");
   addUserMsg(text);
-  $("choiceBar").innerHTML = "";
+  activeChoiceBar().innerHTML = "";
   const bonusKey = "bonus-" + session.stepIndex;
   let res;
   if (session.aiActive) {
-    // AI 模式：等大模型回话，期间锁住输入、显示“对方正在输入…”
     aiWaiting = true;
     setInputDisabled(true);
     showTyping();
@@ -554,19 +890,28 @@ async function onUserReply(text, kind) {
 }
 
 function onFreeText() {
-  const input = $("freeInput");
+  const input = voiceMode ? $("callFreeInput") : $("freeInput");
   const text = input.value.trim();
   if (!text) return;
   input.value = "";
   onUserReply(text, categorize(text));
 }
 
+// ---------- 复盘：两段总复盘（游戏结算界面） ----------
+const ENDING_LABEL = { hangup: "挂断", reported: "举报", refused: "识破拒绝", scammed: "上当了" };
+const RANK_ICON = { 0: "😐", 1: "🌱", 2: "👀", 3: "🔥", 4: "👑" };
+
 function finishDrill() {
-  clearTimer();
-  markHintsSeen();
-  $("inputBar").classList.add("hidden");
-  $("endBar").classList.remove("hidden");
+  clearTimers();
+  if (!session) return;
   const d = debrief(session);
+  // 合并第 1 段注册：总分 = 注册分 + 演练分；表单结果合并；段位按总分重算
+  d.score = journey.regScore + d.score;
+  d.formResults = [...journey.regFormResults, ...d.formResults];
+  const r = rankFor(d.score, d.ending, d.hell);
+  d.rank = r.rank;
+  d.level = r.level;
+  d.regScore = journey.regScore;
   saveRecord({
     personaId: d.personaId,
     personaName: d.personaName,
@@ -576,7 +921,13 @@ function finishDrill() {
     score: d.score,
     date: new Date().toISOString().slice(0, 10),
   });
+  renderReport(d);
+  showScreen("screenReport");
+}
+
+function renderReport(d) {
   const banner = $("endBanner");
+  banner.classList.remove("hidden");
   if (d.ending === "scammed") {
     banner.className = "end-banner bad";
     banner.textContent = "⚠ 模拟结果：你上当了。在真实世界里，这一步钱就没了。看看复盘，下次别再中招。";
@@ -590,96 +941,139 @@ function finishDrill() {
     banner.className = "end-banner good";
     banner.textContent = "✓ 你挂断了。挂断是最简单、最有效的防骗动作。";
   }
-  renderReport(d);
-  show("reportView");
-}
-
-const ENDING_LABEL = { hangup: "挂断", reported: "举报", refused: "识破拒绝", scammed: "上当了" };
-
-function renderReport(d) {
   const card = $("reportCard");
   card.className = "report-card rank-" + d.level + (d.ending === "scammed" ? " rank-scammed" : "");
+  $("reportRankIcon").textContent = d.ending === "scammed" ? "💸" : RANK_ICON[d.level];
   $("reportRank").textContent = (d.hell ? "😈 地狱模式 · " : "") + d.rank;
-  $("reportScore").textContent = d.score + " 分";
-  let stats = "演练轮次 " + d.turns + " 轮 · 用时 " + d.durationSec + " 秒 · 红旗识破 " +
+  // 分数滚动到最终值
+  const target = d.score;
+  const numEl = $("reportScoreNum");
+  const fillEl = $("reportScoreFill");
+  const t0 = performance.now();
+  const dur = 900;
+  const step = (t) => {
+    const k = clamp((t - t0) / dur, 0, 1);
+    numEl.textContent = Math.round(target * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  fillEl.style.width = "0";
+  setTimeout(() => { fillEl.style.width = clamp(target / 180 * 100, 0, 100) + "%"; }, 50);
+  let stats = d.personaName + " · " + d.turns + " 轮 · " + d.durationSec + " 秒 · 红旗 " +
     d.caughtCount + "/" + d.totalFlags;
   if (d.timeouts > 0) stats += " · 超时 " + d.timeouts + " 次";
   if (d.undercoverCount > 0) stats += " · 卧底 " + d.undercoverCount + " 次";
-  if (d.aiMessages > 0) stats += " · ✨ AI 模式：" + d.aiMessages + " 条骗子消息由 AI 生成";
+  if (d.aiMessages > 0) stats += " · ✨ AI：" + d.aiMessages + " 条";
+  stats += " · 注册环节 " + d.regScore + " 分";
   $("reportStats").textContent = stats;
-  $("reportPlayed").textContent = "你已经练过 " + playedPersonaIds().length + " / " + PERSONAS.length + " 个人设";
 
-  const flagList = $("flagList");
+  // 注册复盘：每一步哪里越界、为什么不该给
+  const regList = $("reportRegList");
+  regList.innerHTML = "";
+  if (d.formResults.length === 0) {
+    regList.appendChild(el("li", "", "这次没有遇到注册表单。"));
+  } else {
+    const lesson = el("li", "form-lesson", "过度索取个人信息本身就是红旗。昵称、邮箱给了也没事；手机号、身份证号、银行卡号、验证码，陌生平台一律不要给。");
+    regList.appendChild(lesson);
+    d.formResults.forEach((r) => {
+      const li = el("li", "");
+      const ic = el("span", "form-ic " + (r.correct === true ? "good" : (r.correct === false ? "bad" : "neutral")), r.correct === true ? "✓" : (r.correct === false ? "✗" : "–"));
+      li.appendChild(ic);
+      li.appendChild(el("span", "", (r.ok ? "合理字段" : "越界字段") + "「" + r.label + "」：" +
+        (r.filled ? "你给了" : "你拒绝了") + "（" + (r.delta >= 0 ? "+" : "") + r.delta + " 分）" + r.why));
+      regList.appendChild(li);
+    });
+  }
+
+  const flagList = $("reportFlagList");
   flagList.innerHTML = "";
   d.caughtList.forEach((f) => {
-    flagList.appendChild(el("li", "flag caught", "✓ 已识破：" + f.label));
+    const li = el("li", "");
+    li.appendChild(el("span", "flag-ic good", "✓"));
+    li.appendChild(el("span", "", "已识破：" + f.label));
+    flagList.appendChild(li);
   });
   d.missedList.forEach((f) => {
-    flagList.appendChild(el("li", "flag missed", "✗ 漏掉了：" + f.label));
+    const li = el("li", "");
+    li.appendChild(el("span", "flag-ic bad", "✗"));
+    li.appendChild(el("span", "", "漏掉了：" + f.label));
+    flagList.appendChild(li);
   });
 
-  // 证据鉴定结果
-  const evList = $("evidenceList");
+  const evList = $("reportEvidenceList");
   evList.innerHTML = "";
   if (d.evidenceResults.length === 0) {
     evList.appendChild(el("li", "", "这次演练没有收到需要鉴别的证据。"));
   }
   d.evidenceResults.forEach((r) => {
-    const li = el("li", r.correct ? "ev-result good" : "ev-result bad",
-      (r.correct ? "✓ 判断正确" : "✗ 判断错误") + "：" + r.title +
-      "——它是" + (r.real ? "真的" : "假的") + "，你猜的是" + (r.guessed ? "真的" : "假的") + "。" + r.verdict);
+    const li = el("li", "");
+    li.appendChild(el("span", "ev-ic " + (r.correct ? "good" : "bad"), r.correct ? "✓" : "✗"));
+    li.appendChild(el("span", "", (r.correct ? "判断正确" : "判断错误") + "：" + cleanEvidenceTitle(r.title) +
+      "——它是" + (r.real ? "真的" : "假的") + "，你猜的是" + (r.guessed ? "真的" : "假的") + "。" + r.verdict));
     evList.appendChild(li);
   });
 
-  // 注册陷阱复盘：过度索取个人信息本身就是红旗
-  const formList = $("formList");
-  formList.innerHTML = "";
-  if (d.formResults.length === 0) {
-    formList.appendChild(el("li", "", "这次演练没有遇到注册表单。"));
-  } else {
-    formList.appendChild(el("li", "form-lesson",
-      "记住：过度索取个人信息本身就是红旗。昵称、邮箱这种给了也没事；手机号、身份证号、银行卡号、验证码，陌生平台一律不要给。"));
-    d.formResults.forEach((r) => {
-      const li = el("li", r.correct === true ? "form-item good" : (r.correct === false ? "form-item bad" : "form-item neutral"),
-        (r.ok ? "合理字段" : "越界字段") + "「" + r.label + "」：" +
-        (r.filled ? "你给了" : "你拒绝了") + "（" + (r.delta >= 0 ? "+" : "") + r.delta + " 分）" + r.why);
-      formList.appendChild(li);
-    });
-  }
-
-  const tacList = $("tacticList");
+  const tacList = $("reportTacticList");
   tacList.innerHTML = "";
   d.tactics.forEach((t) => {
-    const li = el("li");
-    li.innerHTML = "<strong></strong><span class=\"tac-ex\"></span><span class=\"tac-tip\"></span>";
-    li.querySelector("strong").textContent = t.name;
-    li.querySelector(".tac-ex").textContent = "骗子原话：" + t.example;
-    li.querySelector(".tac-tip").textContent = "识别要点：" + t.tip;
+    const det = el("details");
+    const sum = el("summary", "", t.name);
+    det.appendChild(sum);
+    det.appendChild(el("span", "tac-ex", "骗子原话：" + t.example));
+    det.appendChild(el("span", "tac-tip", "识别要点：" + t.tip));
+    const li = el("li", "");
+    li.appendChild(det);
     tacList.appendChild(li);
   });
 
-  const tipList = $("tipList");
+  const tipList = $("reportTipList");
   tipList.innerHTML = "";
   d.tips.forEach((t) => tipList.appendChild(el("li", "", t)));
 }
 
+function restartJourney() {
+  clearTimers();
+  session = null;
+  regSession = null;
+  voiceMode = false;
+  journey.regScore = 0;
+  journey.regFormResults = [];
+  journey.regQuit = false;
+  journey.drawnFlow = null;
+  journey.drawnPersonaId = null;
+  renderHook();
+}
+
 // ---------- 红旗百科 ----------
+const ENCY_ICONS = {
+  "伪造证据": ["📄", "#dc2626"], "身份冒充": ["🎭", "#7c3aed"], "索要信息": ["💳", "#ea580c"],
+  "限时施压": ["⏰", "#dc2626"], "情感操控": ["💔", "#db2777"], "诱饵话术": ["🍬", "#d97706"],
+  "规避核实": ["🕵️", "#475569"], "其他可疑信号": ["⚠️", "#6b7280"],
+};
 function renderEncyclopedia() {
   const list = $("encyList");
   list.innerHTML = "";
   buildEncyclopedia().forEach((cat) => {
+    const [ic, color] = ENCY_ICONS[cat.category] || ENCY_ICONS["其他可疑信号"];
     const box = el("div", "ency-cat");
-    box.appendChild(el("h3", "", cat.category + "（" + cat.flags.length + " 条）"));
-    const ul = el("ul", "ency-flags");
+    const head = el("div", "ency-cat-head");
+    const icEl = el("span", "ency-cat-ic", ic);
+    icEl.style.background = color;
+    head.appendChild(icEl);
+    head.appendChild(el("span", "ency-cat-name", cat.category));
+    head.appendChild(el("span", "ency-cat-count", cat.flags.length + " 条 ▾"));
+    const ul = el("ul", "ency-flags hidden");
     cat.flags.forEach((f) => {
       const li = el("li", "", f.label);
       li.appendChild(el("span", "ency-personas", "出现在：" + f.personas.join("、")));
       ul.appendChild(li);
     });
+    head.addEventListener("click", () => ul.classList.toggle("hidden"));
+    box.appendChild(head);
     box.appendChild(ul);
     list.appendChild(box);
   });
-  show("encyclopediaView");
+  showScreen("screenEncy");
 }
 
 // ---------- 演练记录 ----------
@@ -688,23 +1082,94 @@ function renderRecords() {
   list.innerHTML = "";
   const records = loadRecords();
   if (records.length === 0) {
-    list.appendChild(el("p", "page-sub", "你还没有练过。点“随机抽一个骗子”开始第一次演练吧。"));
+    list.appendChild(el("p", "empty-note", "你还没有练过。\n点开就是注册，注册完抽一个场景。"));
   }
   records.forEach((r) => {
     const item = el("div", "record-item");
-    item.appendChild(el("span", "record-name", r.personaName + (r.hell ? " 😈地狱" : "")));
-    item.appendChild(el("span", "record-meta", r.date + " · " + (ENDING_LABEL[r.ending] || r.ending) + " · " + r.rank + " · " + r.score + " 分"));
+    const av = el("span", "avatar-slot");
+    av.innerHTML = avatarFor(r.personaId, 40);
+    item.appendChild(av);
+    const txt = el("div", "");
+    txt.appendChild(el("div", "record-name", r.personaName + (r.hell ? " 😈地狱" : "")));
+    txt.appendChild(el("div", "record-meta", r.date + " · " + (ENDING_LABEL[r.ending] || r.ending) + " · " + r.rank));
+    item.appendChild(txt);
+    item.appendChild(el("span", "record-score", r.score + " 分"));
     list.appendChild(item);
   });
-  show("recordsView");
+  showScreen("screenRecords");
+}
+
+// ---------- 设置抽屉 ----------
+let lastScreen = "screenHook";
+function openSheet() {
+  renderAiSettings();
+  $("hellToggle").checked = hellMode;
+  $("sheetOverlay").classList.remove("hidden");
+}
+function closeSheet() {
+  $("sheetOverlay").classList.add("hidden");
+}
+
+function hangupFlow() {
+  if (!session || session.ended) return;
+  clearTimer();
+  addUserMsg("（你挂断了电话）");
+  hangUp(session);
+  finishDrill();
+}
+function reportFlow() {
+  if (!session || session.ended) return;
+  clearTimer();
+  addUserMsg("（你举报了对方）");
+  reportScam(session);
+  finishDrill();
 }
 
 // ---------- 绑定 ----------
 document.addEventListener("DOMContentLoaded", () => {
-  renderHome();
-  $("drawBtn").addEventListener("click", drawRandom);
+  $("appLogo").innerHTML = SHIELD_SVG;
+  tickClock();
+  setInterval(tickClock, 30000);
+  renderAiSettings();
+  renderHook();
+  showPopup();
+
+  $("popupBtn").addEventListener("click", () => {
+    $("popupOverlay").classList.add("hidden");
+  });
+  $("hookGear").addEventListener("click", openSheet);
+  $("drawBtn").addEventListener("click", drawScene);
+  $("drawStartBtn").addEventListener("click", startDrawnScene);
+
+  $("callAnswerBtn").addEventListener("click", answerCall);
+  $("callDeclineBtn").addEventListener("click", declineCall);
+  $("callHangupBtn").addEventListener("click", hangupFlow);
+  $("callReportBtn").addEventListener("click", reportFlow);
+  $("callMuteBtn").addEventListener("click", (e) => e.currentTarget.classList.toggle("on"));
+  $("callSpeakerBtn").addEventListener("click", (e) => e.currentTarget.classList.toggle("on"));
+  $("callSendBtn").addEventListener("click", onFreeText);
+  $("callFreeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") onFreeText(); });
+
+  $("orderBackBtn").addEventListener("click", showDraw);
+  $("orderContactBtn").addEventListener("click", () => startChatDrill(currentPersona));
+  $("orderDetailBtn").addEventListener("click", () => $("orderDetailSheet").classList.remove("hidden"));
+  $("orderDetailClose").addEventListener("click", () => $("orderDetailSheet").classList.add("hidden"));
+
+  $("chatReportBtn").addEventListener("click", reportFlow);
+  $("chatHangupBtn").addEventListener("click", hangupFlow);
+  $("sendBtn").addEventListener("click", onFreeText);
+  $("freeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") onFreeText(); });
+
+  $("againBtn").addEventListener("click", restartJourney);
+  $("reportRecordsBtn").addEventListener("click", renderRecords);
+  $("reportGearBtn").addEventListener("click", openSheet);
+
+  $("encyBack").addEventListener("click", () => showScreen(lastScreen));
+  $("recordsBack").addEventListener("click", () => showScreen(lastScreen));
+
+  $("sheetClose").addEventListener("click", closeSheet);
+  $("sheetOverlay").addEventListener("click", (e) => { if (e.target === $("sheetOverlay")) closeSheet(); });
   $("hellToggle").addEventListener("change", (e) => { hellMode = e.target.checked; });
-  // AI 模式设置：开关、保存、清除 Key（Key 只存在 localStorage，页面不显示明文）
   $("aiToggle").addEventListener("change", (e) => {
     try { localStorage.setItem(AI_ENABLED_KEY, e.target.checked ? "1" : "0"); } catch (err) {}
     renderAiSettings();
@@ -728,34 +1193,6 @@ document.addEventListener("DOMContentLoaded", () => {
     try { localStorage.removeItem(AI_KEY); } catch (e) {}
     renderAiSettings();
   });
-  $("encyBtn").addEventListener("click", renderEncyclopedia);
-  $("encyBack").addEventListener("click", renderHome);
-  $("recordsHomeBtn").addEventListener("click", renderRecords);
-  $("recordsBack").addEventListener("click", renderHome);
-  $("recordsBtn").addEventListener("click", renderRecords);
-  $("hintClose").addEventListener("click", () => {
-    $("chatHint").classList.add("hidden");
-    markHintsSeen();
-  });
-  $("sendBtn").addEventListener("click", onFreeText);
-  $("freeInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") onFreeText();
-  });
-  $("hangupBtn").addEventListener("click", () => {
-    if (!session || session.ended) return;
-    clearTimer();
-    addUserMsg("（你挂断了电话）");
-    hangUp(session);
-    finishDrill();
-  });
-  $("reportBtn").addEventListener("click", () => {
-    if (!session || session.ended) return;
-    clearTimer();
-    addUserMsg("（你举报了对方）");
-    reportScam(session);
-    finishDrill();
-  });
-  $("againBtn").addEventListener("click", drawRandom);
-  $("homeBtn").addEventListener("click", renderHome);
-  $("toReportBtn").addEventListener("click", () => show("reportView"));
+  $("encyBtn").addEventListener("click", () => { closeSheet(); renderEncyclopedia(); });
+  $("recordsHomeBtn").addEventListener("click", () => { closeSheet(); renderRecords(); });
 });
