@@ -2536,9 +2536,10 @@ function currentStep(session) {
   return session.steps[session.stepIndex];
 }
 
-function catchCurrentFlags(session) {
+function catchCurrentFlags(session, stepIndex) {
+  const idx = (stepIndex === undefined || stepIndex === null) ? session.stepIndex : stepIndex;
   let n = 0;
-  for (const f of flagsInPlay(session, session.stepIndex)) {
+  for (const f of flagsInPlay(session, idx)) {
     if (!session.caught.has(f.id)) {
       session.caught.add(f.id);
       n++;
@@ -2668,12 +2669,52 @@ function reportScam(session) {
   session.score += 30;
 }
 
-// 用户点“标记可疑”：标记当前这条骗子消息里的红旗
-function markSuspicious(session) {
-  if (session.ended) return 0;
-  const n = catchCurrentFlags(session);
+// 按指定步号记一次破绽（隐式识别的 AI 判断是异步的，判完时 stepIndex 可能已经推进，
+// 所以按判断时捕获的步号记，不按当前步号）。只算新认出的红旗，重复记不重复算。
+function markSuspiciousAt(session, stepIndex) {
+  if (!session || session.ended) return 0;
+  const n = catchCurrentFlags(session, stepIndex);
   session.score += n * 15;
   return n;
+}
+
+// 记当前这条骗子消息里的红旗（第 16 轮起不再有“标记”按钮，改为隐式识别）。
+function markSuspicious(session) {
+  return markSuspiciousAt(session, session.stepIndex);
+}
+
+// ---------- 隐式识别：只走 AI 判断（第 16 轮，不做规则版） ----------
+// 玩家发完回复后，用一个判断提示词让 AI 读这条回复，判断玩家是不是认出了当前这步的红旗
+// （质问、戳穿、指出对方说法不对）。AI 判“认出”，调用方就记一次破绽；判“没认出”就不记。
+// 判断提示词给 AI 的上下文：骗子刚说的那条消息、玩家回的那条、当前这步对应的红旗。
+// AI 通路不可用（没开 AI / key 失效 / 调用失败 / 解析失败）时返回 { recognized: false }，
+// 静默跳过：不记破绽、不报错、不弹任何提示，等 AI 恢复了判断自动生效。不 fallback 到规则版。
+// 返回 { recognized, stepIndex }：stepIndex 是判断时捕获的当前步号（调用方按它记破绽，
+// 因为 AI 是异步的，判完时 stepIndex 可能已经推进）。本函数永不抛错。
+async function judgeRecognition(session, userText) {
+  const stepIndex = session ? session.stepIndex : 0;
+  const no = { recognized: false, stepIndex };
+  try {
+    if (!session || session.ended) return no;
+    if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return no;
+    const step = currentStep(session);
+    if (!step) return no;
+    const flags = (step.flags || []).map((f) => f.label).filter(Boolean);
+    if (flags.length === 0) return no;
+    const scammerText = step.aiText || step.text || "";
+    if (!scammerText || !userText) return no;
+    const messages = [
+      { role: "system", content: "你是一个防骗演练的裁判。你的任务是判断玩家的一条回复是否认出了骗子话里的红旗。只输出“认出”或“没认出”两个字，不要解释、不要加标点、不要输出其他内容。" },
+      { role: "user", content: "骗子刚说：" + scammerText + "\n玩家回：" + userText + "\n这一步的红旗是：" + flags.join("、") + "\n玩家这条回复是不是认出了红旗（在质问、戳穿、指出对方说法不对）？只回“认出”或“没认出”。" },
+    ];
+    const raw = await session.ai.client.chat(messages);
+    const ans = (raw || "").trim();
+    if (ans.includes("没认出")) return no;
+    if (ans.includes("认出")) return { recognized: true, stepIndex };
+    return no;
+  } catch (e) {
+    return no;
+  }
 }
 
 function rankFor(score, ending, hell) {
@@ -2778,7 +2819,10 @@ function buildEncyclopedia() {
 // 实测多次仍不通。fan 2026-12-11 决定：游戏直接用一把专用的 key。
 //
 // 直连说明：浏览器直接调上游 https://hub.oaifree.com（实测 CORS 放开，
-// Access-Control-Allow-Origin: *，浏览器可直接调，模型 deepseek-v4-1-flash）。
+// Access-Control-Allow-Origin: *，浏览器可直接调，模型 deepseek-v4.1-flash）。
+// 注意：2026-12-11 第 13 轮时 key 绑的是 MR免费渠道，模型名是带横杠的 deepseek-v4-1-flash；
+// 2026-12-11 15:30 fan 重新绑了渠道，新渠道给的模型名是带点的 deepseek-v4.1-flash，
+// 带横杠的在新渠道上 422 model not found。所以这里用带点的。
 // key 是加密存放的（XOR + base64，见下面 GAME_API_KEY_OBF），防 GitHub 密钥
 // 扫描和随手抓。注意：这只是混淆，不是真正的安全——解密方法就在代码里，
 // 有心人能抠出来。所以这把 key 必须是游戏专用的、只给这个游戏用的，
@@ -2807,7 +2851,7 @@ const GAME_API_KEY = decryptGameKey();
 const AI_DEFAULTS = {
   apiUrl: LLM_API_URL,
   apiKey: GAME_API_KEY,
-  model: "deepseek-v4-1-flash",
+  model: "deepseek-v4.1-flash",
   timeoutMs: 20000,
   maxHistory: 10, // 喂给大模型的历史轮数（骗子+用户各算一轮）
 };
@@ -2824,7 +2868,9 @@ function flagsInPlay(session, stepIndex) {
 }
 
 function allFlagsInPlay(session) {
-  return session.steps.flatMap((s, i) => flagsInPlay(session, i));
+  // 只算玩家已经走到的步：提前结束（挂断/举报/回桌面）时，没见过的步的红旗不算“漏掉”，
+  // 否则重进或提前结束会被记成在没见过的红旗上“栽了”。打完的局 stepIndex 在最后一步，不受影响。
+  return session.steps.slice(0, session.stepIndex + 1).flatMap((s, i) => flagsInPlay(session, i));
 }
 
 // 每个人设一个 system prompt：人设、目标、分阶段升级策略、绝对不能做的事。
@@ -3068,7 +3114,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     PERSONAS, getPersona, randomPersonaId, categorize, createSession, currentStep,
     respond, onTimeout, judgeEvidence,
-    hangUp, reportScam, markSuspicious, debrief, rankFor,
+    hangUp, reportScam, markSuspicious, markSuspiciousAt, judgeRecognition, debrief, rankFor,
     effectiveTimer, flagCategory, buildEncyclopedia,
     AI_DEFAULTS, LLM_API_URL, GAME_API_KEY, LLM_PROXY_URL: LLM_API_URL, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,

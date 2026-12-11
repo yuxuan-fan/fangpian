@@ -207,7 +207,7 @@ function buildAiSessionOpts() {
 function renderAiSettings() {
   const s = getAiSettings();
   $("aiToggle").checked = s.enabled;
-  $("aiSettings").classList.toggle("hidden", !s.enabled);
+  // 分组脚注常显：开/关两种状态的说明文字都在这里，不再整体隐藏
   const st = $("aiStatus");
   if (!s.enabled) st.textContent = "AI 模式已关闭：现在玩的是剧本模式。打开上方开关可恢复 AI 对话。";
   else st.textContent = "✓ AI 模式已开启（默认开启）：AI 由游戏专用 API 提供，无需填写。";
@@ -222,8 +222,20 @@ function showScreen(id) {
   if (id !== "screenEncy" && id !== "screenRecords") lastScreen = id;
 }
 function tickClock() {
+  // 状态栏、锁屏大时钟、桌面大时钟一起同步（原来只刷状态栏，锁屏/桌面只在进屏时设一次，
+  // 跨分钟边界就会差 1 分钟）。
+  const now = nowTime();
+  const today = homeDateStr();
   const t = $("statusTime");
-  if (t) t.textContent = nowTime();
+  if (t) t.textContent = now;
+  const lc = $("lockClock");
+  if (lc) lc.textContent = now;
+  const ld = $("lockDate");
+  if (ld) ld.textContent = today;
+  const hc = $("homeClock");
+  if (hc) hc.textContent = now;
+  const hd = $("homeDate");
+  if (hd) hd.textContent = today;
 }
 
 // ---------- 旅程状态 ----------
@@ -687,6 +699,8 @@ function enterPhoneAfterGate() {
 // 900ms 内重复进入时旧的开场定时器重发一遍开场白。
 let day1ChatOpened = false;
 let day1RunToken = 0;
+let day1Asked = false; // 第 1 天小场景里玩家已经问过“为什么要垫钱”（自由输入和问话按钮共用）
+let beatAskFn = null; // 第 1 天小场景的“问他”处理（自由输入复用同一条路）
 function runDay1Beat(ep) {
   journey.campaignEpisode = ep;
   currentPersona = getPersona("rebate");
@@ -696,9 +710,11 @@ function runDay1Beat(ep) {
   $("chatStatus").textContent = "在线";
   $("screenChat").classList.add("beat-mode");
   showScreen("screenChat");
-  updateScore();
   if (day1ChatOpened && $("chatLog").children.length > 0) return; // 重进同一天：保留已有对话，不清空、不重发
   day1ChatOpened = true;
+  day1Asked = false;
+  beatAskFn = null;
+  drillUiLog = []; // 小场景不用演练快照，清空避免混进下一局
   const day1Token = ++day1RunToken;
   $("chatLog").innerHTML = "";
   $("choiceBar").innerHTML = "";
@@ -719,7 +735,6 @@ function runDay1Beat(ep) {
       });
     });
     bar.appendChild(b);
-    updateScore();
   };
   const askPad = async () => {
     await beatScammerLine("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", "玩家问返利为什么要垫钱：用“走流程、本金马上返”搪塞他，别露馅。", "返利为什么要我垫钱？");
@@ -741,6 +756,19 @@ function runDay1Beat(ep) {
     bar.appendChild(go);
     bar.appendChild(no);
   };
+  // “问他”的处理：自由输入和问话按钮共用——显示玩家的话、记暴露、拖住 +1、进 askPad。
+  // 只记一次（day1Asked 守卫），重复问只搪塞不重复记。
+  const doAsk = (userText) => {
+    if (day1Asked) return;
+    day1Asked = true;
+    addUserMsg(userText);
+    campaign.memory.exposed = true;
+    saveCampaign(campaign);
+    story.quest.stalled += 1; // 主线：拖住他
+    saveStory(story);
+    askPad();
+  };
+  beatAskFn = doAsk;
   setTimeout(async () => {
     if (day1Token !== day1RunToken) return; // 已被新一次进入取代，不重发开场
     if (!story.day1Rewarded) {
@@ -765,15 +793,7 @@ function runDay1Beat(ep) {
       finish("join");
     });
     const ask = el("button", "choice skeptical", "返利为什么要我垫钱？");
-    ask.addEventListener("click", () => {
-      addUserMsg("返利为什么要我垫钱？");
-      campaign.memory.exposed = true;
-      saveCampaign(campaign);
-      story.quest.stalled += 1; // 主线：拖住他
-      saveStory(story);
-      askPad();
-      updateScore();
-    });
+    ask.addEventListener("click", () => doAsk("返利为什么要我垫钱？"));
     const rep = el("button", "choice undercover", "🚩 举报他");
     rep.addEventListener("click", () => {
       addUserMsg("（你举报了对方）");
@@ -938,9 +958,9 @@ function showLock() {
 // ---------- 阶段 A：桌面 App（微信 / 短信 / 电话 / 淘宝 / 银行） ----------
 // App 之间能互相印证：短信里说的事，能在银行和淘宝 App 里查到真假。
 const WECHAT_CONTACTS = [
-  { id: "teacher", name: "张老师", preview: "今晚八点直播，别错过" },
-  { id: "family", name: "相亲相爱一家人", preview: "妈：最近骗子多，别乱点链接" },
-  { id: "friend", name: "小陈", preview: "周末去爬山吗？" },
+  { id: "teacher", name: "张老师", preview: "今晚八点直播，别错过", time: "07:11" },
+  { id: "family", name: "相亲相爱一家人", preview: "妈：最近骗子多，别乱点链接", time: "昨天" },
+  { id: "friend", name: "小陈", preview: "周末去爬山吗？", time: "周六" },
 ];
 const WECHAT_CHATS = {
   family: [
@@ -974,17 +994,19 @@ const TAOBAO_ORDERS = [
   { id: "order-normal", name: "运动水杯 1L", price: 89, status: "已签收", statusBad: false },
 ];
 
-function openWechat() { renderWechatList(); showScreen("screenWechat"); }
+function openWechat() { setWechatTab("chat"); showScreen("screenWechat"); }
 function renderWechatList() {
   const list = $("wechatList");
   list.innerHTML = "";
   $("wechatChat").classList.add("hidden");
+  ["wechatContactsList", "wechatDiscover", "wechatMe", "wechatMoments"].forEach((id) => $(id).classList.add("hidden"));
+  $("screenWechat").classList.remove("wechat-chat-open", "wechat-moments-open");
   list.classList.remove("hidden");
   WECHAT_CONTACTS.forEach((c) => {
     const row = el("button", "app-row");
     const unread = notifications.filter((n) => !n.read && n.contactId === c.id).length;
     const avId = c.id === "teacher" ? "invest" : "user";
-    row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span><span class="app-row-preview">${c.preview}</span></span>${unread ? `<span class="app-badge">${unread}</span>` : ""}`;
+    row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span><span class="app-row-preview">${c.preview}</span></span><span class="app-row-time">${c.time || ""}</span>${unread ? `<span class="app-badge">${unread}</span>` : ""}`;
     row.addEventListener("click", () => renderWechatChat(c.id));
     list.appendChild(row);
   });
@@ -993,6 +1015,10 @@ function renderWechatChat(contactId) {
   const c = WECHAT_CONTACTS.find((x) => x.id === contactId);
   if (!c) return;
   $("wechatList").classList.add("hidden");
+  ["wechatContactsList", "wechatDiscover", "wechatMe", "wechatMoments"].forEach((id) => $(id).classList.add("hidden"));
+  $("screenWechat").classList.remove("wechat-moments-open");
+  updateWechatTabUI("chat");
+  $("screenWechat").classList.add("wechat-chat-open"); // 进聊天只留“‹ 张老师”一个标题，不和外层“微信”叠两层
   const chat = $("wechatChat");
   chat.classList.remove("hidden");
   $("wechatChatTitle").textContent = c.name;
@@ -1011,6 +1037,64 @@ function renderWechatChat(contactId) {
     log.appendChild(row);
   });
 }
+// ---------- 微信底部标签栏：微信 / 通讯录 / 发现 / 我 ----------
+let wechatTab = "chat";
+let momentsFrom = "discover";
+const WECHAT_TAB_TITLES = { chat: "微信", contacts: "通讯录", discover: "发现", me: "我" };
+function updateWechatTabUI(tab) {
+  wechatTab = tab;
+  document.querySelectorAll(".wechat-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  const t = $("wechatTitle");
+  if (t) t.textContent = WECHAT_TAB_TITLES[tab] || "微信";
+}
+function setWechatTab(tab) {
+  updateWechatTabUI(tab);
+  if (tab === "chat") renderWechatList();
+  else if (tab === "contacts") renderWechatContacts();
+  else if (tab === "discover") {
+    ["wechatList", "wechatChat", "wechatContactsList", "wechatMe", "wechatMoments"].forEach((id) => $(id).classList.add("hidden"));
+    $("screenWechat").classList.remove("wechat-chat-open", "wechat-moments-open");
+    $("wechatDiscover").classList.remove("hidden");
+  } else if (tab === "me") {
+    ["wechatList", "wechatChat", "wechatContactsList", "wechatDiscover", "wechatMoments"].forEach((id) => $(id).classList.add("hidden"));
+    $("screenWechat").classList.remove("wechat-chat-open", "wechat-moments-open");
+    $("wechatMe").classList.remove("hidden");
+  }
+}
+function renderWechatContacts() {
+  const list = $("wechatContactsList");
+  list.innerHTML = "";
+  ["wechatList", "wechatChat", "wechatDiscover", "wechatMe", "wechatMoments"].forEach((id) => $(id).classList.add("hidden"));
+  $("screenWechat").classList.remove("wechat-chat-open", "wechat-moments-open");
+  list.classList.remove("hidden");
+  WECHAT_CONTACTS.forEach((c) => {
+    const row = el("button", "app-row");
+    const avId = c.id === "teacher" ? "invest" : "user";
+    row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span></span>`;
+    row.addEventListener("click", () => renderWechatChat(c.id));
+    list.appendChild(row);
+  });
+}
+const MOMENTS_POSTS = [
+  { who: "friend", name: "小陈", time: "2小时前", text: "周末去爬山，有人一起吗？⛰️", likes: "张老师", comments: 1 },
+  { who: "teacher", name: "张老师", time: "5小时前", text: "今晚八点直播，VIP 班只剩 3 个名额，跟着我操作稳赚不赔。", likes: "小陈、相亲相爱一家人", comments: 2 },
+  { who: "family", name: "相亲相爱一家人", time: "昨天", text: "最近骗子多，别乱点链接，也别把验证码告诉别人。", likes: "小陈", comments: 0 },
+];
+function renderMoments() {
+  const feed = $("momentsFeed");
+  feed.innerHTML = "";
+  momentsFrom = wechatTab;
+  MOMENTS_POSTS.forEach((p) => {
+    const avId = p.who === "teacher" ? "invest" : "user";
+    const post = el("div", "moments-post");
+    post.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><div class="app-row-main"><div class="moments-name">${p.name}</div><div class="moments-time">${p.time}</div><div class="moments-text">${p.text}</div><div class="moments-actions"><span>👍 ${p.likes}</span><span>💬 ${p.comments}条评论</span></div></div>`;
+    feed.appendChild(post);
+  });
+  ["wechatList", "wechatChat", "wechatContactsList", "wechatDiscover", "wechatMe"].forEach((id) => $(id).classList.add("hidden"));
+  $("screenWechat").classList.remove("wechat-chat-open");
+  $("screenWechat").classList.add("wechat-moments-open");
+  $("wechatMoments").classList.remove("hidden");
+}
 function openSms() { renderSmsList(); showScreen("screenSms"); }
 function renderSmsList() {
   const list = $("smsList");
@@ -1019,7 +1103,8 @@ function renderSmsList() {
   list.classList.remove("hidden");
   SMS_MESSAGES.forEach((m) => {
     const row = el("button", "app-row");
-    row.innerHTML = `<span class="sms-ic">💬</span><span class="app-row-main"><span class="app-row-name">${m.from}</span><span class="app-row-preview">${m.body}</span></span><span class="app-row-time">${m.time}</span>`;
+    const initial = (m.from || "?").charAt(0);
+    row.innerHTML = `<span class="sms-avatar">${initial}</span><span class="app-row-main"><span class="app-row-name">${m.from}</span><span class="app-row-preview">${m.body}</span></span><span class="app-row-time">${m.time}</span>`;
     row.addEventListener("click", () => renderSmsDetail(m));
     list.appendChild(row);
   });
@@ -1171,69 +1256,211 @@ function showOrder(persona) {
   showScreen("screenOrder");
 }
 
-// ---------- 演练会话（聊天 / 通话共用） ----------
-async function startDrillSession(personaId) {
-  if (aiStarting) return;
-  aiStarting = true;
-  clearTimer(); // 只清倒计时，不碰通话计时
-  currentPersona = getPersona(personaId);
-  session = createSession(personaId, { hell: !!hellMode, ai: buildAiSessionOpts() });
-  // 第 11 轮：AI 接管骗子台词的上下文——剧情节点目标 + 导演记下的弱点（没弱点就是 null，提示词里不写）
-  session.directorWeak = weakestCategory();
-  const ep = journey.campaignEpisode;
-  if (ep && ep.personaId === personaId && ep.goal) {
-    session.storyGoal = "第 " + ep.day + " 天《" + ep.title + "》：" + ep.goal;
-  }
-  // 第 8 轮：按步扣款的账本（刷单返利/投资群按实际垫付算）
-  session.moneyNet = 0;
-  session.paidTotal = 0;
-  session.txDone = new Set();
-  session.lastKind = null;
-  session.skepticalCount = 0; // 主线“拖住”：反问/质疑的次数
+// ---------- 第 16 轮：对话持久化（刷新/重进不丢对话） ----------
+// 演练会话只在内存里，重进（刷新、挂断后经战役重进、点返回再进）会回到开场白。
+// 每轮记一次快照到 localStorage：会话状态 + 聊天记录（结构化，可重渲染）。
+// 重进同一局（同一人设 + 同一集）时直接恢复，不重新开场；局结束/再打一次时清掉。
+const DRILL_KEY = "fangpian_drill_v1";
+let drillUiLog = []; // 聊天记录（结构化）：{ kind: "scammer"|"user"|"system"|"evidence", text, ev, key }
+let suppressUiLog = false; // 恢复时重渲染不重复记
+let drillRunToken = 0; // 开局令牌：新开局递增，挂起的 AI 首句发现令牌变了就不渲染
+function recordUiLog(entry) {
+  if (suppressUiLog) return;
+  drillUiLog.push(entry);
+}
+function saveDrillSnapshot() {
+  if (!session || session.ended) return;
+  try {
+    const snap = {
+      v: 1,
+      personaId: session.persona.id,
+      episodeId: journey.campaignEpisode ? journey.campaignEpisode.id : null,
+      stepIndex: session.stepIndex,
+      score: session.score,
+      moneyNet: session.moneyNet || 0,
+      paidTotal: session.paidTotal || 0,
+      skepticalCount: session.skepticalCount || 0,
+      undercoverCount: session.undercoverCount || 0,
+      turns: session.turns || 0,
+      timeouts: session.timeouts || 0,
+      caught: [...session.caught],
+      evidenceJudged: session.evidenceJudged || {},
+      txDone: [...session.txDone].map((s) => session.steps.indexOf(s)).filter((i) => i >= 0),
+      undercoverSteps: [...session.undercoverSteps],
+      lastKind: session.lastKind || null,
+      hell: !!session.hell,
+      aiActive: !!session.aiActive,
+      startTime: session.startTime || Date.now(),
+      directorWeak: session.directorWeak || null,
+      storyGoal: session.storyGoal || null,
+      director: session.director || null,
+      stageFlagSets: session.stageFlagSets || {},
+      log: session.log || [],
+      chatName: $("chatName") ? $("chatName").textContent : session.persona.name,
+      uiLog: drillUiLog.slice(),
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(DRILL_KEY, JSON.stringify(snap));
+  } catch (e) {}
+}
+function loadDrillSnapshot() {
+  try {
+    const raw = localStorage.getItem(DRILL_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw);
+    if (!snap || snap.v !== 1 || !snap.personaId || !Array.isArray(snap.uiLog)) return null;
+    return snap;
+  } catch (e) { return null; }
+}
+function clearDrillSnapshot() {
+  try { localStorage.removeItem(DRILL_KEY); } catch (e) {}
+}
+function restoreDrillSnapshot(snap) {
+  const persona = getPersona(snap.personaId);
+  if (!persona) return false;
+  const aiOpts = buildAiSessionOpts();
+  currentPersona = persona;
+  session = createSession(snap.personaId, { hell: !!snap.hell, ai: aiOpts });
+  session.stepIndex = snap.stepIndex || 0;
+  session.score = snap.score || 0;
+  session.moneyNet = snap.moneyNet || 0;
+  session.paidTotal = snap.paidTotal || 0;
+  session.skepticalCount = snap.skepticalCount || 0;
+  session.undercoverCount = snap.undercoverCount || 0;
+  session.turns = snap.turns || 0;
+  session.timeouts = snap.timeouts || 0;
+  session.caught = new Set(snap.caught || []);
+  session.evidenceJudged = snap.evidenceJudged || {};
+  session.txDone = new Set((snap.txDone || []).map((i) => session.steps[i]).filter(Boolean));
+  session.undercoverSteps = new Set(snap.undercoverSteps || []);
+  session.lastKind = snap.lastKind || null;
+  session.log = snap.log || [];
+  session.stageFlagSets = snap.stageFlagSets || {};
+  session.directorWeak = snap.directorWeak || null;
+  session.storyGoal = snap.storyGoal || null;
+  session.director = snap.director || null;
+  session.startTime = snap.startTime || Date.now();
+  session.aiActive = !!(aiOpts && aiOpts.enabled && aiOpts.client) && !!snap.aiActive;
   lastUserReceipt = null;
+  clearTimer();
   const log = $("chatLog");
   log.innerHTML = "";
-  const bar = $("choiceBar");
-  bar.innerHTML = "";
-  $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
-  $("chatName").textContent = currentPersona.name;
-  $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
-  updateScore();
-  // 战役开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
-  if (journey.campaignPrelude) {
-    addScammerMsg(journey.campaignPrelude, null, false, false);
-    session.log.push({ role: "scammer", text: journey.campaignPrelude });
-    journey.campaignPrelude = null;
+  $("choiceBar").innerHTML = "";
+  $("chatAvatar").innerHTML = avatarFor(persona.id, 40);
+  $("chatName").textContent = snap.chatName || persona.name;
+  $("chatStatus").textContent = persona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
+  suppressUiLog = true;
+  try {
+    (snap.uiLog || []).forEach((e) => {
+      if (e.kind === "scammer") {
+        const row = addMsg(e.text, "scammer");
+        if (e.ev) row.querySelector(".msg-body").appendChild(renderEvidence(e.ev, e.key, (session.evidenceJudged || {})[e.key]));
+      } else if (e.kind === "user") {
+        addUserMsg(e.text);
+      } else if (e.kind === "system") {
+        addSystemMsg(e.text);
+      } else if (e.kind === "evidence") {
+        log.appendChild(renderEvidence(e.ev, e.key, (session.evidenceJudged || {})[e.key]));
+      }
+    });
+  } finally {
+    suppressUiLog = false;
   }
-  // 主线故事：AI 导演按已记录的弱点介入——开局简报 + 对局内施压变体
-  if (journey.campaignEpisode) {
-    const pick = directorPick();
-    session.director = { weak: pick.weak, wins: pick.wins, losses: pick.losses };
-    addSystemMsg(directorStoryLine(pick, currentPersona));
-    if (session.aiActive) {
-      directorAiStoryLine(pick, currentPersona).then((line) => {
-        if (line && session && !session.ended && session.stepIndex === 0) addSystemMsg("🎬 导演建议：" + line);
-      });
+  drillUiLog = (snap.uiLog || []).slice();
+  showScreen("screenChat");
+  const step = currentStep(session);
+  if (step) {
+    renderChoices(step);
+    startStepTimer(step);
+  }
+  return true;
+}
+// 聊天顶栏返回箭头：回桌面，不结束当天（第 16 轮新增；之前只能挂断/举报，都结束当天）。
+// 倒计时停掉（重进时再续），对话快照已存好，重进恢复。
+function chatBack() {
+  clearTimer();
+  saveDrillSnapshot();
+  showHome();
+}
+
+// ---------- 演练会话（聊天 / 通话共用） ----------
+async function startDrillSession(personaId) {
+  // 先看有没有可恢复的快照（同一人设 + 同一集）：有就直接恢复对话，不重新开场。
+  const snap = loadDrillSnapshot();
+  const epId = journey.campaignEpisode ? journey.campaignEpisode.id : null;
+  if (snap && snap.personaId === personaId && snap.episodeId === epId) {
+    if (restoreDrillSnapshot(snap)) return;
+  }
+  if (aiStarting) return; // 已有一局正在开场（等 AI 首句）：它会自己把聊天填满，别重复开
+  aiStarting = true;
+  const myToken = ++drillRunToken;
+  try {
+    clearTimer(); // 只清倒计时，不碰通话计时
+    currentPersona = getPersona(personaId);
+    session = createSession(personaId, { hell: !!hellMode, ai: buildAiSessionOpts() });
+    // 第 11 轮：AI 接管骗子台词的上下文——剧情节点目标 + 导演记下的弱点（没弱点就是 null，提示词里不写）
+    session.directorWeak = weakestCategory();
+    const ep = journey.campaignEpisode;
+    if (ep && ep.personaId === personaId && ep.goal) {
+      session.storyGoal = "第 " + ep.day + " 天《" + ep.title + "》：" + ep.goal;
     }
-  }
-  if (session.aiActive) {
-    showTyping();
-    const gen = await aiStageMessage(session, null, null);
-    hideTyping();
-    if (gen) {
-      renderStepMessage(Object.assign({}, currentStep(session), {
-        aiText: gen.text, aiFlags: gen.flags, aiGenerated: true,
-      }));
+    // 第 8 轮：按步扣款的账本（刷单返利/投资群按实际垫付算）
+    session.moneyNet = 0;
+    session.paidTotal = 0;
+    session.txDone = new Set();
+    session.lastKind = null;
+    session.skepticalCount = 0; // 主线“拖住”：反问/质疑的次数
+    lastUserReceipt = null;
+    drillUiLog = [];
+    const log = $("chatLog");
+    log.innerHTML = "";
+    const bar = $("choiceBar");
+    bar.innerHTML = "";
+    $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
+    $("chatName").textContent = currentPersona.name;
+    $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
+    // 战役开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
+    if (journey.campaignPrelude) {
+      addScammerMsg(journey.campaignPrelude, null, false, false);
+      session.log.push({ role: "scammer", text: journey.campaignPrelude });
+      journey.campaignPrelude = null;
+    }
+    // 主线故事：AI 导演按已记录的弱点介入——开局简报 + 对局内施压变体
+    if (journey.campaignEpisode) {
+      const pick = directorPick();
+      session.director = { weak: pick.weak, wins: pick.wins, losses: pick.losses };
+      addSystemMsg(directorStoryLine(pick, currentPersona));
+      if (session.aiActive) {
+        directorAiStoryLine(pick, currentPersona).then((line) => {
+          if (line && session && !session.ended && session.stepIndex === 0) addSystemMsg("🎬 导演建议：" + line);
+        });
+      }
+    }
+    // 第 16 轮：先把聊天屏打开（带“对方正在输入…”），再等 AI 首句——
+    // 原来要等 AI 回来（最长 20 秒）才切屏，第一次点“联系客服”像没反应。
+    showScreen("screenChat");
+    if (session.aiActive) {
+      showTyping();
+      const gen = await aiStageMessage(session, null, null);
+      hideTyping();
+      if (myToken !== drillRunToken) return; // 已被新开局取代，不渲染
+      if (!session || session.ended) return;
+      if (gen) {
+        renderStepMessage(Object.assign({}, currentStep(session), {
+          aiText: gen.text, aiFlags: gen.flags, aiGenerated: true,
+        }));
+      } else {
+        addSystemMsg("AI 调用失败，已切回剧本模式。");
+        renderStepMessage(currentStep(session));
+      }
     } else {
-      addSystemMsg("AI 调用失败，已切回剧本模式。");
       renderStepMessage(currentStep(session));
     }
-  } else {
-    renderStepMessage(currentStep(session));
+    // 玩家如果已经点了返回回桌面，不硬拉回聊天；消息已写进日志并存了快照，重进能看到。
+    saveDrillSnapshot();
+  } finally {
+    aiStarting = false;
   }
-  showScreen("screenChat");
-  updateScore();
-  aiStarting = false;
 }
 
 function startChatDrill(persona) {
@@ -1300,28 +1527,21 @@ function addSystemMsg(text) {
   row.appendChild(el("div", "sys-bubble", text));
   log.appendChild(row);
   log.scrollTop = log.scrollHeight;
+  recordUiLog({ kind: "system", text });
 }
 
-// 骗子消息：气泡 + 标记按钮 + 证据卡片；AI 生成的消息不再带任何标记（第 15 轮去掉）。
-// 演练中零提示：没有危险标签、没有“模拟”戳、没有 inline 提示。
+// 骗子消息：气泡 + 证据卡片；第 16 轮起不再有“这条可疑”标记按钮（改为隐式识别），
+// 界面上也不再加任何 AI 标记。演练中零提示：没有危险标签、没有“模拟”戳、没有 inline 提示。
 function addScammerMsg(text, step, withFlag, aiGenerated) {
   if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; }
   const row = addMsg(text, "scammer");
-  // aiGenerated 参数保留（调用方和会话记录还在用），但界面上不再加任何 AI 标记。
-  if (withFlag === false) return;
-  const tools = el("div", "msg-tools");
-  const flagBtn = el("button", "flag-btn", "🚩 这条可疑");
-  flagBtn.addEventListener("click", () => {
-    if (session.ended) return;
-    const n = markSuspicious(session);
-    flagBtn.disabled = true;
-    flagBtn.textContent = n > 0 ? "✓ 已标记 " + n + " 个红旗" : "✓ 已标记";
-    updateScore();
-  });
-  tools.appendChild(flagBtn);
-  row.querySelector(".msg-body").appendChild(tools);
+  // aiGenerated / withFlag 参数保留（调用方还在传），界面上不再用。
   if (step && step.evidence) {
-    row.querySelector(".msg-body").appendChild(renderEvidence(step.evidence, "step-" + session.stepIndex));
+    const key = "step-" + session.stepIndex;
+    row.querySelector(".msg-body").appendChild(renderEvidence(step.evidence, key));
+    recordUiLog({ kind: "scammer", text, ev: step.evidence, key });
+  } else {
+    recordUiLog({ kind: "scammer", text });
   }
 }
 
@@ -1332,7 +1552,7 @@ function cleanEvidenceLines(lines) {
 function cleanEvidenceTitle(title) {
   return (title || "").replace(/（模拟）/g, "").replace(/\(模拟\)/g, "");
 }
-function renderEvidence(ev, key) {
+function renderEvidence(ev, key, judged) {
   const card = el("div", "evidence ev-" + ev.type);
   if (ev.type === "police-id") {
     card.appendChild(el("div", "ev-id-photo", "👮"));
@@ -1353,9 +1573,8 @@ function renderEvidence(ev, key) {
     btnFake.disabled = true;
     verdict.classList.remove("hidden");
     verdict.classList.add(res.correct ? "good" : "bad");
-    verdict.textContent = (res.correct ? "✓ 判断正确 " : "✗ 判断错误 ") +
-      "(" + (res.delta >= 0 ? "+" : "") + res.delta + " 分）" + ev.verdict;
-    updateScore();
+    verdict.textContent = (res.correct ? "✓ 判断正确 " : "✗ 判断错误 ") + ev.verdict;
+    saveDrillSnapshot();
   };
   btnReal.addEventListener("click", () => onJudge(true));
   btnFake.addEventListener("click", () => onJudge(false));
@@ -1363,12 +1582,23 @@ function renderEvidence(ev, key) {
   judgeRow.appendChild(btnFake);
   card.appendChild(judgeRow);
   card.appendChild(verdict);
+  // 恢复已裁决过的证据卡（刷新/重进后）：按钮禁用，裁决直接显示，不用再判一次
+  if (judged) {
+    btnReal.disabled = true;
+    btnFake.disabled = true;
+    verdict.classList.remove("hidden");
+    verdict.classList.add(judged.correct ? "good" : "bad");
+    verdict.textContent = (judged.correct ? "✓ 判断正确 " : "✗ 判断错误 ") + ev.verdict;
+  }
   return card;
 }
 
 // 倒计时：圆环进度（不再是纯数字条）
 function startStepTimer(step) {
   clearTimer();
+  // 玩家不在聊天屏时不倒计时（点了返回回桌面、重进恢复前）：不在场不该扣时间，
+  // 重进恢复时再从头续。否则倒计时会在后台走完、把局推进了。
+  if ($("screenChat").classList.contains("hidden")) return;
   const secs = effectiveTimer(step, session.hell);
   if (!secs) return;
   const wrap = activeTimerWrap();
@@ -1393,9 +1623,8 @@ function startStepTimer(step) {
 
 function onTimeoutExpire() {
   if (!session || session.ended) return;
-  addSystemMsg("对方换了个说法继续逼你（−5 分）");
+  addSystemMsg("对方换了个说法继续逼你。");
   const res = onTimeout(session);
-  updateScore();
   if (res.ended) { finishDrill(); return; }
   if (res.reply) { addScammerMsg(res.reply, null, false); if (session) session.log.push({ role: "scammer", text: res.reply }); }
   if (res.nextStep) {
@@ -1439,6 +1668,7 @@ function renderStepMessage(step) {
 
 function addUserMsg(text) {
   addMsg(text, "user");
+  recordUiLog({ kind: "user", text });
 }
 
 function renderChoices(step) {
@@ -1456,12 +1686,6 @@ function renderChoices(step) {
   }
 }
 
-function updateScore() {
-  const total = session ? session.score : 0;
-  const chip = $("chatScore");
-  if (chip) chip.textContent = total + " 分";
-}
-
 function advanceAfter(res, bonusKey) {
   if (res.aiFellBack) {
     addSystemMsg("AI 调用失败，已切回剧本模式。");
@@ -1475,16 +1699,29 @@ function advanceAfter(res, bonusKey) {
   if (res.bonusEvidence) {
     const log = activeLog();
     log.appendChild(renderEvidence(res.bonusEvidence, bonusKey));
+    recordUiLog({ kind: "evidence", ev: res.bonusEvidence, key: bonusKey });
   }
   if (res.nextStep) {
     renderStepMessage(res.nextStep);
     said = res.nextStep.aiText || res.nextStep.text || said;
   } else renderChoices(currentStep(session));
-  updateScore();
+  saveDrillSnapshot();
   return said;
 }
 
 async function onUserReply(text, kind, choice) {
+  // 第 1 天小场景（beat-mode）：没有演练会话，自由输入走“问他”这条路。
+  // 输入框在小场景进行中可见（第 16 轮修：原来 beat-mode 把自由输入行藏起来了）。
+  if ($("screenChat").classList.contains("beat-mode")) {
+    if ($("choiceBar").children.length === 0) { addUserMsg(text); return null; } // 开场还没来，先把话显示出来
+    if (day1Asked) {
+      addUserMsg(text);
+      beatScammerLine("别多想了，明天群里见，第一单我给你留着。", "玩家又追问：用“明天群里见”搪塞他，别露馅。", text);
+      return null;
+    }
+    if (beatAskFn) beatAskFn(text); else addUserMsg(text);
+    return null;
+  }
   // 没有进行中的演练（比如第 1 天小场景刚结束、session 还是 null）：
   // 不要静默吞掉消息——先把用户的话显示出来，再给一句明确提示。
   if (!session || session.ended) {
@@ -1497,6 +1734,15 @@ async function onUserReply(text, kind, choice) {
   activeTimerWrap().classList.add("hidden");
   addUserMsg(text);
   activeChoiceBar().innerHTML = "";
+  // 第 16 轮：隐式识别只走 AI 判断（fire-and-forget，不卡骗子的回复）。
+  // 判断时捕获当前步号；判完若认出了，按捕获的步号记一次破绽。
+  // AI 不可用时 judgeRecognition 直接回“没认出”，不报错、不弹提示、不记破绽。
+  if (session && !session.ended) {
+    const sess = session;
+    judgeRecognition(sess, text).then((r) => {
+      if (r && r.recognized && sess && !sess.ended) markSuspiciousAt(sess, r.stepIndex);
+    }).catch(() => {});
+  }
   session.lastKind = kind;
   if (kind === "skeptical") session.skepticalCount = (session.skepticalCount || 0) + 1;
   // 第 8 轮：按步扣款——顺从的选项如果带 pay，当场从钱包扣（剧本/AI 模式都走这里）
@@ -1539,6 +1785,7 @@ const ENDING_LABEL = { hangup: "挂断", reported: "举报", refused: "识破拒
 function finishDrill() {
   clearTimers();
   stopRingtone();
+  clearDrillSnapshot(); // 局已结束：快照清掉，重进不再恢复这局
   if (!session) return;
   const d = debrief(session);
   // 钱包：第 8 轮按步扣款的人设（刷单返利/投资群）按实际垫付算；其他人设照旧：上当整笔扣，举报 +¥50
@@ -1656,7 +1903,12 @@ function restartStory() {
   resetWallet();
   disclosureShown = false;
   day1ChatOpened = false; // 第 15 轮：“再打一次”才重置第 1 天对话
+  day1Asked = false;
+  beatAskFn = null;
   day1RunToken++; // 让挂起的第 1 天开场定时器失效
+  drillRunToken++; // 让挂起的 AI 首句失效
+  clearDrillSnapshot(); // 再打一次：旧局快照清掉
+  drillUiLog = [];
   document.body.classList.add("gate-mode");
   openGateReg();
 }
@@ -1752,8 +2004,9 @@ function openSheet() {
   // 红旗百科：主线通关后解锁，通关前不跟主线抢位置
   const ency = $("encyBtn");
   if (ency) {
-    if (storyCompleted()) { ency.disabled = false; ency.textContent = "🚩 红旗百科"; }
-    else { ency.disabled = true; ency.textContent = "🔒 红旗百科（主线通关后解锁）"; }
+    const lab = $("encyLabel"), sub = $("encySub");
+    if (storyCompleted()) { ency.disabled = false; ency.classList.remove("locked"); if (lab) lab.textContent = "🚩 红旗百科"; if (sub) sub.textContent = ""; }
+    else { ency.disabled = true; ency.classList.add("locked"); if (lab) lab.textContent = "🔒 红旗百科"; if (sub) sub.textContent = "主线通关后解锁"; }
   }
   $("sheetOverlay").classList.remove("hidden");
 }
@@ -1761,20 +2014,6 @@ function closeSheet() {
   $("sheetOverlay").classList.add("hidden");
 }
 
-function hangupFlow() {
-  if (!session || session.ended) return;
-  clearTimer();
-  addUserMsg("（你挂断了电话）");
-  hangUp(session);
-  finishDrill();
-}
-function reportFlow() {
-  if (!session || session.ended) return;
-  clearTimer();
-  addUserMsg("（你举报了对方）");
-  reportScam(session);
-  finishDrill();
-}
 
 // ---------- 绑定 ----------
 // 第 14 轮：先绑事件、再跑初始化。之前是先跑初始化再绑事件，初始化哪一步抛错，
@@ -1845,6 +2084,13 @@ function bindAllEvents() {
   on("endingChallengeBtn", "click", shareChallenge);
   onAll(".app-back", "click", showHome);
   on("wechatChatBack", "click", renderWechatList);
+  onAll(".wechat-tab", "click", (e) => setWechatTab(e.currentTarget.dataset.tab));
+  on("momentsEntry", "click", renderMoments);
+  on("momentsBack", "click", () => setWechatTab(momentsFrom || "discover"));
+  on("mePayRow", "click", openBank);
+  on("meFavRow", "click", renderEncyclopedia);
+  on("meMomentsRow", "click", renderMoments);
+  on("meSettingsRow", "click", openSheet);
   on("smsDetailBack", "click", renderSmsList);
   on("campaignBack", "click", showHome);
   on("walletResetBtn", "click", () => {
@@ -1863,8 +2109,7 @@ function bindAllEvents() {
   on("orderContactBtn", "click", () => startChatDrill(currentPersona));
   on("orderDetailBtn", "click", () => $("orderDetailSheet").classList.remove("hidden"));
   on("orderDetailClose", "click", () => $("orderDetailSheet").classList.add("hidden"));
-  on("chatReportBtn", "click", reportFlow);
-  on("chatHangupBtn", "click", hangupFlow);
+  on("chatBackBtn", "click", chatBack); // 顶栏返回：回桌面，不结束当天
   on("sendBtn", "click", onFreeText);
   on("freeInput", "keydown", (e) => { if (e.key === "Enter") onFreeText(); });
   on("endingHomeBtn", "click", showHome);

@@ -57,7 +57,6 @@ input { font-family: inherit; }
 @keyframes screenIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .sub-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; font-size: 18px; font-weight: 800; background: #fff; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .sub-scroll { flex: 1; overflow-y: auto; padding: 14px; }
-.score-chip { background: rgba(15, 23, 42, .85); color: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; box-shadow: 0 4px 12px rgba(15, 23, 42, .25); white-space: nowrap; }
 
 /* ============ 按钮系统：胶囊形 + 渐变/玻璃拟态 + 按压缩放 + 光效 ============ */
 .btn {
@@ -115,11 +114,10 @@ input { font-family: inherit; }
 
 /* ---- 聊天 ---- */
 .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: rgba(255, 255, 255, .85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); flex-shrink: 0; z-index: 2; }
-.chat-peer { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chat-peer { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .chat-peer-text { min-width: 0; }
 .chat-peer-name { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-peer-status { font-size: 12px; color: #16a34a; margin-top: 1px; }
-.chat-head-actions { display: flex; align-items: center; gap: 8px; }
 .avatar-slot { display: inline-flex; flex-shrink: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(15, 23, 42, .18); }
 .avatar-slot.big { border-radius: 50%; box-shadow: 0 8px 24px rgba(15, 23, 42, .3); }
 .avatar-slot svg { display: block; }
@@ -136,17 +134,6 @@ input { font-family: inherit; }
 .read-receipt { color: #60a5fa; font-weight: 700; }
 .msg.system { justify-content: center; }
 .sys-bubble { background: rgba(15, 23, 42, .06); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px; color: var(--ink-2); text-align: center; }
-.msg-tools { margin-top: 7px; }
-.flag-btn {
-  background: rgba(255, 255, 255, .8); backdrop-filter: blur(10px);
-  border: 1.5px dashed #f59e0b; color: #b45309; border-radius: 999px; padding: 7px 14px;
-  font-size: 13px; font-weight: 700; cursor: pointer;
-  transition: transform .18s var(--ease-spring), background .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease;
-  box-shadow: 0 2px 8px rgba(217, 119, 6, .1);
-}
-.flag-btn:hover { transform: translateY(-1px) scale(1.03); background: #fffbeb; box-shadow: 0 5px 14px rgba(217, 119, 6, .18); }
-.flag-btn:active { transform: scale(.94); }
-.flag-btn:disabled { border-style: solid; border-color: #86efac; color: #15803d; background: #f0fdf4; cursor: default; transform: none; }
 .twist-banner { background: linear-gradient(90deg, #fef3c7, #fde68a); border: 1px solid #f59e0b; border-radius: 14px; padding: 11px 14px; font-size: 14px; line-height: 1.6; margin-bottom: 12px; animation: popIn .4s var(--ease-spring); box-shadow: 0 4px 14px rgba(217, 119, 6, .15); }
 .typing-row { display: flex; align-items: center; gap: 4px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 20px; border-bottom-left-radius: 6px; align-self: flex-start; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
 .typing-dot { font-size: 8px; color: #9ca3af; animation: typingBounce 1.2s infinite; }
@@ -254,7 +241,7 @@ input { font-family: inherit; }
 
 /* ---- 电话：来电 / 通话 ---- */
 .call-screen { background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 62%, #312e81 100%); color: #fff; }
-.phone-screen:has(#screenCall:not(.hidden)) .statusbar { color: #fff; }
+.phone-screen:has(#screenCall:not(.hidden)) .statusbar { color: #fff; background: #0f172a; }
 .phone-screen:has(#screenCall:not(.hidden)) .home-indicator { background: rgba(255, 255, 255, .5); }
 .call-ringing { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 52px 20px 30px; animation: fadeIn .3s ease; }
 .call-avatar-ring { position: relative; }
@@ -283,8 +270,7 @@ input { font-family: inherit; }
 .order-notice { display: flex; gap: 8px; align-items: flex-start; background: #fff7ed; border-bottom: 1px solid #ffedd5; padding: 12px 16px; font-size: 14px; line-height: 1.65; flex-shrink: 0; }
 .order-notice-ic { font-size: 16px; }
 .order-card { display: flex; gap: 12px; background: #fff; margin: 14px; border-radius: 20px; padding: 14px; box-shadow: var(--shadow-card); }
-.order-thumb { width: 76px; height: 76px; border-radius: 14px; flex-shrink: 0; background: linear-gradient(135deg, #e2e8f0, #cbd5e1); display: flex; align-items: center; justify-content: center; font-size: 36px; }
-.order-thumb::after { content: "🧥"; }
+.order-thumb { width: 76px; height: 76px; border-radius: 14px; flex-shrink: 0; background: #fff url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCACYAJgDASIAAhEBAxEB/8QAHAAAAQUBAQEAAAAAAAAAAAAAAAECAwUGBAcI/8QAQhAAAgEDAgMGBAIGBgsBAAAAAQIDAAQRBSESMUEGEyJRYXEUMoGRodEHI0JSscEWJTNyguEVJCY0Q1NUVWKS0vD/xAAWAQEBAQAAAAAAAAAAAAAAAAAAAQL/xAAXEQEBAQEAAAAAAAAAAAAAAAAAAREh/9oADAMBAAIRAxEAPwD3+iiigKKKKAooooCiiua8u1tU2HFIeS/zoJpJooRmSRUz+8cVD/pC0/6mL/2rOXTtcOzOeJiMc6gKMEUKpJOenSg2Ec0UwJikRwOfCc0+sAJp7O8WW3ZlcHY42I8jWw0rVYdUt+NCokXZ0Bzg/lQd9FFFAUUUUBTadSUCUUUUDqKKKAooooCiiighubmO1hMshwB+NebdoP0kaJpksgmkkmnzuka8WP5VZfpHvriGyMURKpwgMw6ZNeKR9ntQ1jvntrdmVT4c7Z+9Ztakam9/S3M0GbHTX4i2A0rgDHsKqj+lXtAk6iW2gZSdlDspx71X6d2euJUaOSMo8bcLKRuKmXs08+qlCDwRrk/asrxax/pav+MrPpvgGxKS5P2IrS9mv0k6Xe3kbRobe5BwUccBYeXkawN/oUizLaW0TSTS8lUZOBUsfYe7s57d3XLuwyueQq9Lj6TsL+HULVZ4TlTzHUHyrqrGdkmezxE75DxKT/eG2a2SsGFajBaKKKoKKKKBDRRRQLRRRQFFFFAUUVW3WtW8GVj/AFrDyO33oKrtbpsd4kbSqrIfDhjtxdDVZDFDbIsaRKNt8DnXdLq0l/L3cjqsfAz8I5Y5D8f4VxxpJL4l2yerbkbb1mrGWsbQR61dRM/EYyyNnm3VT9iRXbFaW4uJn7yPvZRsufIVz3gNt20kAA4ZoEJbmOIZBH2xVg9nEsocWduX5h+7GRUVFZWEcOoGUBe+mOM9VQZJqzMcMl0jvzA4QvuedLaRKZDIETKIeSgc+lJBFK87TyDgxkIuduXOqJ1nMV0vC22OnlWqsZjLEDXmUl1OvaiRIr0SQNCjd0cEKdwfxH41t9I1e2ULBOe5fkCT4T9elWJWjooHKiqgoNFFAlFFFAtFFFAU13WNSzsFUcyTXFfarBZAjPHJ+6vT3rMX+pXV23E4V4xyVTy+lB36zrbPbzR2x4U4SOLq3+VUU0h71Ig2BwHfywef2phkEiMpyCRjBpsqh5VLHhUxHiY9B1qCKeeeCwkubcD4q4cCBWGQqDYZHtv9app+3J0+6a31TTpO5VsCe38WPUqd/savVYz3JmZeFVHCin9lfzrnu9Lt7qI8aKSx8qDna5s9Zt7fULC4S4WNiyyIeZPzBhzB5e2KuYJg0atkchv5ViD2fuNE1drzSn4EnH6yPmrkeY//ABq/0bVooIp/icosIZ2Ruagb4/L3FTGl1f6hZaDpvxd7IEBbKr+07dFUdTXnN/201nUr1oLGJbaMg4OON/yFI1tqHbDXJdUu+JbaMmOBeijrj8+tanTtCt7FQQoLnmetEUegaRqMdxFfXcrNKwKuWOSfKtbK2Xizyw5J8sDNPKhVwNhXPdqXiQJ87hkGPNsD86qL7RO0L2tjE133kkMpJUAZZck4A9MdK18E8VzCssLh0bkRXmt/LBbrFC0jKka44U+ZvT0qXTtUvrSU3ESiGMj5DvxeQx/Og9Joqo0zX4L7EcoENx+6WyD7GreqEooooGyzRwRmSVwqjqazmo9oGfMdt4E/ePM1VXmpT3chZ34j0Uch9K5eObGeFceZ3qB7XExOVCt9KFluDyt1P1xQkjkb8qZcXnccMaAPPIeFF/maCZwzAd7BGP8AHvUTrknwluHbY75qr1TW10yOOGF1lvrmQQxFt8ueZ9hVhEPh4I4u8LlBux5sep+pJoFE8CbMrp/eFPE1s+wlX703vBJgEZpTBCw8UYzQI8asuUkQ433NUGoaeLnVxGvhSZQXA6Ac9+Xl9qvfh4BuMDHSoBHH8esgXxhMBsb4zQPt7RbeFY+OOKJdlRN8D1PnU3eWsY3lzTJfh4/nGWxyNIio2MRKpPIY3oA3MTNiNXc9MCnd2wwfkfcg4yR6486lLCFcKBxnYVFc8SWrlSS6LxD1I3oIlgtYWMj948h5u43pzSW558f1FV9prdveFkikV2RuBsefP+BFdjzJwjYHfHOga0gJAjQDBzk1faV2kmtcQ3RM0I2DftL+dZ6RA5HDzpvdFTjPCOu9B6hb3UN3CJYJA6HqKK85s9QnsJw1tKwbkRzB96KomScNs2Aw86R5gR8w3/Cqy91a2WMoSpY7eE8qrxJc3zYtFkCk/Mwx7e9QWl7q0dlFkOrOThcnmfOqaO+vJ5JZLeMtMw4FlIwFXqR6mr/SuxclwyyXGW9WG32ra2HZu0tACUDMPMUV5dZdlJ2v7XU7zjk+GfjRjyU9MfWtA44WC+mOdbLtDGkOkHhUAca56AYrEiWK4cmNwXHIedETxFUyzdBmkWV5d8YHSo1Xv2EeSFJHH7dRXQp713K7IuwNBGkXHmTiZV8wedc6yZv1znHAT+NStctK/cwRhgOrfKPU1BEoFyBniwhGfPeg6EiMweeTIBbwL5AVKZFiXCjfzpO9UqoJUADAC8hT8jh3FBFGeKTiJyaJn50x5lgQuQeI7BRzJ8qilEgQmYDiI2jHOgp7Xss87TXemFYZXcl1A2Y+fv60Ot/YzIl/E0aqfmIyD9a2HZPdWBUDxmtdNZW91EUmiR1PMMM0HlsV6rL+rPjA2zXR3mMZOScfetDqnYaByZNPkMD8+E7rWXurTUtJc/FwMR/zBuP8qDpChQSxxRXCl13wTPMt1POigsNI7GyXLrJPxN/5OP4Ct3p+g2tkowgZh1Iq0SNUGAMU+rgRVVRgACloooKXtQcaUo23lXOeWBk1ippHmTiR4wDsA21bHtUf6uiBxjvd8+xrDzmYsZTGQijwEjAHsKghtJ5Wup14vAqgd4xPM+nXYfjXZxPMghgUpEPmdubVHbmOKFRcylHbxFBz35D7YqZ9QjiQCKMnoBQSsixwkE8MajxdOI+p8q4YmPxgORupOfrUrG5kAknaJF5qjAmo4v8Ae1PXg6+9B1dyrf8AEDHzxg1CY5YSTksnpzFSsuQOLr1FMHfD+zb6Gg4+/aK8gfIKNlOJQTgnrjoa6J1hijaaSIs5+UM2STRciUQMXxxcxjFJH3koSZGYZHMnb7UF32TV1d+9OZC5LAdNhW4UbCsR2TbinnOc/rDv57CtuvKrApFQzQRzIVdAwPQipqKDI6n2MtJi0trm3l6FeX2orWNvRQPopBS5oCiig0Ge7XAmwgAZVPe7FuQ2rDvJGCkaO8ruwy7ftH28udbftYFaxgDjK95uM89uVYwwxCcXEpIkHUHwj0oJnwSRwk+hApyQxReMjJA2zQqqcsg5+VNaOZiMgBR61AqMWdpSudsDI5VxxPm/Bx+yT+NdEqrEoL5d22RM7Zrjhci9UZPI7n3oO878mJ86Y8/cngjBLdTTXLRnMYLDO4zmiCJpfG68OTsDQIAzKGkbJbkM4yfyqNWR+OJlBCdN/wAMVNcyogMcbDvW8Oeopvw8SM0nAQxGME7Ae1Bd9kTieYAMBxDAbOcY9a3C8qw3ZMf6zMS3ESwOfpW4U7VQtFFITQBoo59KKBaXNJRQLmkoooM/2sGbGDblJ/KseZogcOy49DWz7VWt3caVmzt0uJI24jGzhMjB5E15Nc6xrMLHh7LxjB55DfwFSi/zGrFrS7VD+5Iw4TSfGgMO/kjU+jjB9qzD9qrwAB9FRG5lXh60v9JL6Q5SxshtyaNvypq40i30DuZe+Bc+FQSBioo9rwOx/YJ/GqeLWNUYgmzsBtsO7f8A+akTVb17xm+Ctxwp17zB9Pl5VNMXguolYAyKP8Qp0l8mCIpE4VXJfI39BVA+saoWJNpYHoPA+34b0w69eR/2lhZttyEZ5/ammNBE0MIXgKyztvnOy1IZFXJMgdjud6zcfaK/YgRaGZWxjwx7fwrsgvdduMf7Mxrn9+VV/lV0xsOygKzS5biJfOcelblOVYjszDcQZa5hjhkd88CPxAD3wK20Z2pEPpppSabVDhyoplFAuc0uaKKBc0tFFA1sFSDVTLo1u0hcIMn0oooFGj2xGGjVh5EZpD2f0x/msbc+vdiiigaOy+j/APb4ftTv6L6Nv/V8HvjlRRQC9mdHTYafB9VzUi6HpsfyWMC+0YoooHnTbfGBGoHoKiOlQ8wgFFFAsdgsbhh0qwXYUUUC0UUUCUUUUH//2Q==) center / cover no-repeat; }
 .order-info { flex: 1; min-width: 0; }
 .order-goods { font-size: 15px; font-weight: 800; }
 .order-meta { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
@@ -316,22 +302,35 @@ input { font-family: inherit; }
 .empty-note { text-align: center; color: #9ca3af; font-size: 14px; padding: 30px 10px; line-height: 1.7; }
 
 /* ---- 设置抽屉 / 弹窗 ---- */
-.sheet-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: flex; align-items: flex-end; animation: fadeIn .2s ease; }
+.sheet-overlay { grid-row: 2; grid-column: 1; position: relative; z-index: 40; background: rgba(0,0,0,.45); display: flex; animation: fadeIn .2s ease; }
 .sheet { width: 100%; max-height: 82%; overflow-y: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 16px 18px calc(20px + env(safe-area-inset-bottom)); animation: sheetUp .3s cubic-bezier(.2,1,.3,1); }
 .sheet-title { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 800; margin-bottom: 12px; }
 .sheet-body { font-size: 14px; line-height: 1.6; }
-.sheet-actions { display: flex; gap: 10px; margin-top: 16px; }
-.sheet-actions .btn { flex: 1; }
-.hell-toggle { display: flex; align-items: center; gap: 8px; font-size: 14.5px; cursor: pointer; padding: 6px 0; }
-.hell-toggle input, .ai-toggle input { width: 19px; height: 19px; accent-color: #7c3aed; }
-.ai-box { margin-top: 14px; background: #f5f3ff; border: 1px solid #c4b5fd; border-radius: 14px; padding: 13px 14px; }
-.ai-toggle { display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
-.ai-settings { margin-top: 12px; }
-.ai-row { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
-.ai-row label { font-size: 13px; font-weight: 600; }
-.ai-row input { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 14px; width: 100%; outline: none; }
-.ai-row input:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(124, 58, 237, .15); }
-.ai-actions { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+/* ---- 设置：全屏 iOS 分组列表 ---- */
+.settings-sheet { position: absolute; inset: 0; background: #f2f2f7; display: flex; flex-direction: column; overflow: hidden; animation: fadeIn .2s ease; }
+.ios-nav { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 2px; flex-shrink: 0; font-size: 17px; font-weight: 700; color: var(--ink); }
+.ios-nav .icon-btn { font-size: 26px; width: 34px; height: 34px; }
+.ios-scroll { flex: 1; overflow-y: auto; padding: 0 16px 24px; }
+.ios-big-title { font-size: 30px; font-weight: 800; letter-spacing: -.02em; padding: 4px 4px 10px; }
+.ios-group { margin-bottom: 22px; }
+.ios-group-title { font-size: 13px; color: #6d6d72; padding: 0 16px 6px; }
+.ios-card { background: #fff; border-radius: 12px; overflow: hidden; }
+.ios-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff; border: none; border-bottom: 1px solid #e5e5ea; padding: 12px 16px; cursor: pointer; font-size: 16px; color: var(--ink); }
+.ios-row:last-child { border-bottom: none; }
+.ios-row:active { background: #f2f2f7; }
+.ios-row-label { flex: 1; min-width: 0; font-weight: 500; }
+.ios-row-sub { display: block; font-size: 13px; color: #8e8e93; font-weight: 400; margin-top: 1px; }
+.ios-row-sub:empty { display: none; }
+.ios-chevron { color: #c7c7cc; font-size: 22px; font-weight: 600; flex-shrink: 0; line-height: 1; }
+.ios-switch { appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 999px; background: #d1d5db; position: relative; cursor: pointer; flex-shrink: 0; transition: background .2s ease; margin: 0; }
+.ios-switch:checked { background: #34c759; }
+.ios-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); transition: transform .2s var(--ease-spring); }
+.ios-switch:checked::after { transform: translateX(20px); }
+.ios-group-foot { font-size: 13px; line-height: 1.6; color: #6d6d72; padding: 8px 16px 0; }
+.ios-group-foot .ai-note, .ios-group-foot .ai-status { font-size: 13px; }
+.ios-row.locked { opacity: .45; }
+.ios-row.locked .ios-chevron { visibility: hidden; }
+.ios-danger { color: #e11d48; }
 .ai-status { font-size: 13px; line-height: 1.6; color: #4b5563; }
 .ai-note { font-size: 13px; line-height: 1.6; color: #4b5563; margin-bottom: 6px; }
 
@@ -424,9 +423,9 @@ body.gate-mode .page { display: none; }
 .campaign-sub { font-size: 13px; opacity: .75; margin: 4px 0 10px; line-height: 1.5; }
 .home-campaign .campaign-sub { display: none; }
 .campaign-btn { width: 100%; margin-top: 8px; }
-.home-apps { margin: auto 18px 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 6px 0 2px; }
-.home-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; cursor: pointer; }
-.home-app-ic { width: 100%; max-width: 42px; aspect-ratio: 1 / 1; height: auto; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 6px 16px rgba(15, 23, 42, .22); transition: transform .18s var(--ease-spring); }
+.home-apps { margin: 18px 18px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px; padding: 6px 0 2px; }
+.home-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; cursor: pointer; padding: 0; }
+.home-app-ic { width: 100%; max-width: 60px; aspect-ratio: 1 / 1; height: auto; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 6px 16px rgba(15, 23, 42, .22); transition: transform .18s var(--ease-spring); position: relative; }
 .home-app:hover .home-app-ic { transform: scale(1.07); }
 .home-app-ic.wechat { background: linear-gradient(135deg, #22c55e, #16a34a); }
 .home-app-ic.sms { background: linear-gradient(135deg, #38bdf8, #0284c7); }
@@ -436,7 +435,7 @@ body.gate-mode .page { display: none; }
 .home-app-ic.settings { background: linear-gradient(135deg, #94a3b8, #475569); }
 .home-app-name { font-size: 11px; font-weight: 700; color: #0f172a; }
 .home-screen.night .home-app-name { color: #f1f5f9; }
-.home-app-badge { position: absolute; top: -4px; right: 0; min-width: 19px; height: 19px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
+.home-app-badge { position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 5px; z-index: 1; }
 
 /* ---- 短视口：首页内容压缩，让 App 网格在矮窗口下也完整可见（首页可滚动仍是兜底） ---- */
 @media (max-height: 720px) {
@@ -458,14 +457,35 @@ body.gate-mode .page { display: none; }
 .app-row-preview { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-row-time { font-size: 12px; color: var(--muted); flex-shrink: 0; }
 .app-badge { min-width: 19px; height: 19px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; flex-shrink: 0; }
-.sms-ic, .call-ic, .order-ic { font-size: 22px; flex-shrink: 0; }
+.call-ic, .order-ic { font-size: 22px; flex-shrink: 0; }
+.sms-avatar { width: 40px; height: 40px; border-radius: 50%; background: #8e8e93; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; flex-shrink: 0; }
 .call-type { font-size: 12px; font-weight: 600; color: var(--muted); }
 .phone-detail { margin: 14px; background: #f8fafc; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .phone-detail-name { font-size: 16px; font-weight: 800; }
 .phone-detail-num { font-size: 13.5px; color: var(--muted); }
 .taobao-detail { margin: 14px; background: #f8fafc; border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 14px; line-height: 1.6; }
 .wechat-chat-head, .sms-detail-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-size: 18px; font-weight: 800; border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; }
+#screenWechat.wechat-chat-open .sub-header { display: none; }
 .wechat-chat-log { flex: 1; min-height: 300px; }
+
+/* ---- 微信底部标签栏（微信 / 通讯录 / 发现 / 我） ---- */
+.wechat-tabs { display: flex; flex-shrink: 0; background: #f7f7f7; border-top: 1px solid #e5e5ea; padding-bottom: env(safe-area-inset-bottom); }
+.wechat-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; background: none; border: none; font-size: 10.5px; color: #8e8e93; cursor: pointer; }
+.wechat-tab-ic { font-size: 21px; line-height: 1; }
+.wechat-tab.active { color: #07c160; }
+#screenWechat.wechat-chat-open .wechat-tabs, #screenWechat.wechat-moments-open .wechat-tabs { display: none; }
+#screenWechat.wechat-moments-open .sub-header { display: none; }
+.discover-ic { font-size: 22px; flex-shrink: 0; }
+.me-profile { display: flex; align-items: center; gap: 14px; background: #fff; padding: 20px 16px; margin-bottom: 14px; border-radius: 12px; }
+.me-avatar { width: 60px; height: 60px; border-radius: 10px; background: linear-gradient(135deg, #7c3aed, #4f46e5); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; flex-shrink: 0; }
+.me-name { font-size: 19px; font-weight: 800; }
+.me-id { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.moments-post { background: #fff; border-bottom: 1px solid var(--line); padding: 14px; display: flex; align-items: flex-start; gap: 10px; }
+.moments-post .avatar-slot { border-radius: 8px; }
+.moments-name { font-size: 15px; font-weight: 700; color: #576b95; }
+.moments-time { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.moments-text { font-size: 15px; line-height: 1.6; margin-top: 6px; }
+.moments-actions { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
 .sms-detail-body { margin: 16px 14px; background: #f1f5f9; border-radius: 14px; padding: 14px; font-size: 14.5px; line-height: 1.7; }
 #smsDetailVerify { margin: 0 14px 16px; }
 
@@ -526,9 +546,6 @@ body.gate-mode .page { display: none; }
 .home-quest.failed { background: linear-gradient(135deg, #fee2e2, #fef2f2); border-color: #fca5a5; }
 .campaign-quest { font-size: 14px; line-height: 1.8; color: var(--violet); background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 12px; padding: 10px 12px; margin: 0 0 16px; font-weight: 700; }
 
-/* ---- 第 1 天小场景：聊天屏里不出现举报/挂断按钮和自由输入 ---- */
-#screenChat.beat-mode #chatReportBtn, #screenChat.beat-mode #chatHangupBtn { display: none; }
-#screenChat.beat-mode .free-row { display: none; }
 
 /* ---- 入口注册第 5 步提示 ---- */
 .gate-hint { font-size: 13px; color: var(--muted); margin: 2px 0 4px; }

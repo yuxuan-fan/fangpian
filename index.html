@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>呃唔到我</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -65,7 +66,7 @@
         <div class="home-notifs" id="homeNotifStack"></div>
         <div class="home-campaign" id="homeCampaign"></div>
         <div class="home-apps" id="homeApps">
-          <button class="home-app" data-app="wechat"><span class="home-app-ic wechat">💬</span><span class="home-app-name">微信</span><span class="home-app-badge hidden" id="homeWechatBadge"></span></button>
+          <button class="home-app" data-app="wechat"><span class="home-app-ic wechat">💬<span class="home-app-badge hidden" id="homeWechatBadge"></span></span><span class="home-app-name">微信</span></button>
           <button class="home-app" data-app="sms"><span class="home-app-ic sms">✉️</span><span class="home-app-name">短信</span></button>
           <button class="home-app" data-app="phone"><span class="home-app-ic phone">📞</span><span class="home-app-name">电话</span></button>
           <button class="home-app" data-app="taobao"><span class="home-app-ic taobao">🛍️</span><span class="home-app-name">淘宝</span></button>
@@ -76,13 +77,36 @@
 
       <!-- 0a. 微信 -->
       <section id="screenWechat" class="screen hidden">
-        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>微信</span><span class="order-header-space"></span></div>
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span id="wechatTitle">微信</span><span class="order-header-space"></span></div>
         <div class="sub-scroll">
           <div id="wechatList"></div>
           <div id="wechatChat" class="hidden">
             <div class="wechat-chat-head"><button class="icon-btn" id="wechatChatBack">‹</button><span id="wechatChatTitle"></span><span class="order-header-space"></span></div>
             <div class="chat-log wechat-chat-log" id="wechatChatLog"></div>
           </div>
+          <div id="wechatContactsList" class="hidden"></div>
+          <div id="wechatDiscover" class="hidden">
+            <button class="app-row" id="momentsEntry"><span class="discover-ic">🖼️</span><span class="app-row-main"><span class="app-row-name">朋友圈</span></span><span class="ios-chevron">›</span></button>
+          </div>
+          <div id="wechatMe" class="hidden">
+            <div class="me-profile"><span class="me-avatar">我</span><div><div class="me-name">我</div><div class="me-id">微信号：wxid_fangpian</div></div></div>
+            <div class="ios-card">
+              <button class="ios-row" id="mePayRow"><span class="ios-row-label">💳 服务</span><span class="ios-chevron">›</span></button>
+              <button class="ios-row" id="meFavRow"><span class="ios-row-label">⭐ 收藏</span><span class="ios-chevron">›</span></button>
+              <button class="ios-row" id="meMomentsRow"><span class="ios-row-label">🖼️ 朋友圈</span><span class="ios-chevron">›</span></button>
+              <button class="ios-row" id="meSettingsRow"><span class="ios-row-label">⚙️ 设置</span><span class="ios-chevron">›</span></button>
+            </div>
+          </div>
+          <div id="wechatMoments" class="hidden">
+            <div class="wechat-chat-head"><button class="icon-btn" id="momentsBack">‹</button><span>朋友圈</span><span class="order-header-space"></span></div>
+            <div id="momentsFeed"></div>
+          </div>
+        </div>
+        <div class="wechat-tabs" id="wechatTabs">
+          <button class="wechat-tab active" data-tab="chat"><span class="wechat-tab-ic">💬</span><span>微信</span></button>
+          <button class="wechat-tab" data-tab="contacts"><span class="wechat-tab-ic">👥</span><span>通讯录</span></button>
+          <button class="wechat-tab" data-tab="discover"><span class="wechat-tab-ic">🧭</span><span>发现</span></button>
+          <button class="wechat-tab" data-tab="me"><span class="wechat-tab-ic">👤</span><span>我</span></button>
         </div>
       </section>
 
@@ -177,12 +201,8 @@
       <!-- 4c. 聊天演练 -->
       <section id="screenChat" class="screen hidden">
         <div class="chat-header">
+          <button class="icon-btn" id="chatBackBtn" aria-label="返回">‹</button>
           <div class="chat-peer"><span class="avatar-slot" id="chatAvatar"></span><div class="chat-peer-text"><div class="chat-peer-name" id="chatName"></div><div class="chat-peer-status" id="chatStatus">在线</div></div></div>
-          <div class="chat-head-actions">
-            <span class="score-chip" id="chatScore">0 分</span>
-            <button class="icon-btn" id="chatReportBtn" aria-label="举报">🚩</button>
-            <button class="icon-btn danger" id="chatHangupBtn" aria-label="挂断">✕</button>
-          </div>
         </div>
         <div class="chat-log" id="chatLog"></div>
         <div class="timer-ring-wrap hidden" id="chatTimerWrap"></div>
@@ -224,23 +244,32 @@
         <div class="sub-scroll"><div id="recordsList"></div></div>
       </section>
 
-      <!-- 设置抽屉 -->
+      <!-- 设置：全屏 iOS 分组列表 -->
       <div class="sheet-overlay hidden" id="sheetOverlay">
-        <div class="sheet">
-          <div class="sheet-title">设置<button class="icon-btn" id="sheetClose">✕</button></div>
-          <div class="sheet-body">
-            <label class="hell-toggle"><input type="checkbox" id="hellToggle"> 😈 地狱模式：骗子更有耐心，红旗藏得更深</label>
-            <div class="ai-box">
-              <label class="ai-toggle"><input type="checkbox" id="aiToggle"> ✨ AI 模式：让真 AI 扮演骗子</label>
-              <div id="aiSettings" class="ai-settings hidden">
-                <div class="ai-note">AI 由游戏专用 API 提供，无需填写。</div>
-                <div id="aiStatus" class="ai-status"></div>
+        <div class="settings-sheet">
+          <div class="ios-nav"><button class="icon-btn" id="sheetClose" aria-label="返回">‹</button><span>设置</span><span class="order-header-space"></span></div>
+          <div class="ios-scroll">
+            <div class="ios-big-title">设置</div>
+            <div class="ios-group">
+              <div class="ios-group-title">演练</div>
+              <div class="ios-card">
+                <label class="ios-row"><span class="ios-row-label">😈 地狱模式<span class="ios-row-sub">骗子更有耐心，红旗藏得更深</span></span><input type="checkbox" id="hellToggle" class="ios-switch"></label>
+                <label class="ios-row"><span class="ios-row-label">✨ AI 模式<span class="ios-row-sub">让真 AI 扮演骗子</span></span><input type="checkbox" id="aiToggle" class="ios-switch"></label>
+              </div>
+              <div class="ios-group-foot" id="aiSettings"><div class="ai-note">AI 由游戏专用 API 提供，无需填写。</div><div id="aiStatus" class="ai-status"></div></div>
+            </div>
+            <div class="ios-group">
+              <div class="ios-group-title">内容</div>
+              <div class="ios-card">
+                <button class="ios-row" id="encyBtn"><span class="ios-row-label"><span id="encyLabel">🚩 红旗百科</span><span class="ios-row-sub" id="encySub"></span></span><span class="ios-chevron">›</span></button>
+                <button class="ios-row" id="recordsHomeBtn"><span class="ios-row-label">📋 演练记录</span><span class="ios-chevron">›</span></button>
               </div>
             </div>
-            <div class="sheet-actions">
-              <button id="encyBtn" class="btn">🚩 红旗百科</button>
-              <button id="recordsHomeBtn" class="btn">📋 演练记录</button>
-              <button id="walletResetBtn" class="btn">💰 重置钱包</button>
+            <div class="ios-group">
+              <div class="ios-group-title">钱包</div>
+              <div class="ios-card">
+                <button class="ios-row" id="walletResetBtn"><span class="ios-row-label ios-danger">💰 重置钱包</span><span class="ios-chevron">›</span></button>
+              </div>
             </div>
           </div>
         </div>
