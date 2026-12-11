@@ -139,7 +139,7 @@
         </div>
       </section>
 
-      <!-- 4a. 电话：来电 / 通话 -->
+      <!-- 4a. 电话：来电响铃（接听后进文字聊天） -->
       <section id="screenCall" class="screen call-screen hidden">
         <div id="callRinging" class="call-ringing">
           <div class="call-avatar-ring"><span class="avatar-slot big" id="callAvatar"></span></div>
@@ -149,30 +149,6 @@
           <div class="call-ring-actions">
             <button class="call-btn decline" id="callDeclineBtn"><span class="call-btn-ic">✕</span><span>挂断</span></button>
             <button class="call-btn answer" id="callAnswerBtn"><span class="call-btn-ic">☎</span><span>接听</span></button>
-          </div>
-        </div>
-        <div id="callActive" class="call-active hidden">
-          <div class="call-top">
-            <span class="avatar-slot" id="callAvatar2"></span>
-            <div class="call-top-text"><div class="call-top-name" id="callName2"></div><div class="call-top-status" id="callTimer">00:00</div></div>
-            <span class="score-chip" id="callScore">0 分</span>
-          </div>
-          <div class="voice-status hidden" id="voiceStatus"></div>
-          <div class="chat-log call-log" id="callLog"></div>
-          <div class="timer-ring-wrap hidden" id="callTimerWrap"></div>
-          <div class="input-bar">
-            <div class="choice-bar" id="callChoiceBar"></div>
-            <div class="free-row">
-              <input id="callFreeInput" type="text" placeholder="输入你想说的话…" maxlength="120">
-              <button id="callSendBtn" class="btn primary">发送</button>
-            </div>
-          </div>
-          <div class="call-controls">
-            <button class="call-ctl" id="callVoiceBtn">🎙<span>语音</span></button>
-            <button class="call-ctl" id="callMuteBtn">🔇<span>静音</span></button>
-            <button class="call-ctl" id="callSpeakerBtn">🔊<span>免提</span></button>
-            <button class="call-ctl warn" id="callReportBtn">🚩<span>举报</span></button>
-            <button class="call-ctl danger" id="callHangupBtn">✕<span>挂断</span></button>
           </div>
         </div>
       </section>
@@ -268,21 +244,6 @@
                 </div>
                 <div id="aiStatus" class="ai-status"></div>
               </div>
-            </div>
-            <div class="voice-box">
-              <div class="voice-box-title">🎙 语音通话</div>
-              <div class="ai-row"><label>语音方式</label><select id="voicePref"></select></div>
-              <div class="ai-row"><label>语音模型</label><input id="rtModel" type="text" autocomplete="off" placeholder="gpt-realtime-2.1"></div>
-              <div class="ai-row"><label>模型地址</label><input id="rtBaseUrl" type="text" autocomplete="off" placeholder="https://api.openai.com/v1"></div>
-              <div class="ai-row"><label>模型 Key</label><input id="rtKey" type="password" autocomplete="off" placeholder="粘贴 OpenAI API Key"></div>
-              <div class="ai-row"><label>语音音色</label><select id="rtVoice"></select></div>
-              <div class="ai-row"><label>拼装音色</label><select id="ttsVoice"></select></div>
-              <div class="ai-actions">
-                <button id="voiceSaveBtn" class="btn primary">保存语音设置</button>
-                <button id="voiceClearKeyBtn" class="btn">清除模型 Key</button>
-              </div>
-              <div id="voiceStatus2" class="ai-status"></div>
-              <div class="voice-note">语音模型按分钟计费，走你自己的 Key 和账单（模型、地址都能改，等你确认额度种类再定默认值）；拼装语音免费（浏览器自带识别 + 文字大模型按量）。语音不录音、不上传、不保存。</div>
             </div>
             <div class="sheet-actions">
               <button id="encyBtn" class="btn">🚩 红旗百科</button>

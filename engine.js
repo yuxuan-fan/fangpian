@@ -2814,9 +2814,6 @@ function buildSystemPrompt(persona, step, ctx) {
   if (ctx && ctx.userKind === "undercover") {
     lines.push("用户似乎在顺着你说，但可能是在套你的话：得意一点，多透露一点“内部信息”，但别完全露馅。");
   }
-  if (ctx && ctx.voice) {
-    lines.push("这是语音通话：像打电话一样说话，口语、自然、有停顿感，句子短，每次只说 1–2 句，不要像朗读说明书；可以带一点“嗯”“啊”这样的口头语。");
-  }
   lines.push(
     "绝对不能做的事：",
     "1. 不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）。",
@@ -2910,7 +2907,7 @@ async function aiStageMessage(session, userText, userKind) {
   const persona = session.persona;
   const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
     .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
-  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind, voice: !!session.voice }) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind }) }];
   if (history.length > 0) {
     messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
   }
@@ -2955,8 +2952,7 @@ async function aiDeflect(session, prevStep, userText, kind) {
   const messages = [
     {
       role: "system",
-      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。" +
-        (session.voice ? "（语音通话：像打电话一样自然、有停顿感。）" : ""),
+      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。",
     },
     {
       role: "user",
@@ -3023,192 +3019,6 @@ async function respondAi(session, userText, kind) {
   return res;
 }
 
-// ---------- 语音模型实时通话（OpenAI Realtime API，WebRTC，BYOK） ----------
-// 接法按公开文档（GA 接口）：
-//  1. POST {baseUrl}/realtime/client_secrets（Authorization: Bearer <API Key>，
-//     body {"session": {"type": "realtime", "model": model}}）→ 临时密钥 data.value（ek_…）。
-//  2. WebRTC：RTCPeerConnection + 麦克风 + 数据通道 "oai-events"，建 offer；
-//     POST {baseUrl}/realtime/calls（Authorization: Bearer <临时密钥>，
-//     Content-Type: application/sdp，body = offer.sdp）→ SDP answer 文本。
-//  3. 数据通道事件：session.update 配 instructions/voice/turn_detection；
-//     response.output_audio_transcript.delta 累积模型说话文本；
-//     conversation.item.input_audio_transcription.completed 是用户说话文本；
-//     input_audio_buffer.speech_started 是用户打断（服务端 VAD 自动截断模型回复）。
-// fetchFn / rtcFactory / getUserMediaFn / audioEl 均可注入（测试用；浏览器里用全局）。
-// Key 只由调用方持有，这里不存储、不打印；音频只在通话中流动，不录音、不保存。
-// 注意：临时密钥是在浏览器里用用户自己的 Key 现换的（静态页没有后端）；
-// 换一次密钥只用一次，通话本身走短命的 ek_ 密钥。
-const RT_DEFAULTS = {
-  baseUrl: "https://api.openai.com/v1",
-  model: "gpt-realtime-2.1",
-  voice: "alloy",
-};
-const RT_VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"];
-
-function createRealtimeClient(opts) {
-  const apiKey = opts && opts.apiKey;
-  const baseUrl = ((opts && opts.baseUrl) || RT_DEFAULTS.baseUrl).replace(/\/$/, "");
-  const model = (opts && opts.model) || RT_DEFAULTS.model;
-  const voice = (opts && opts.voice) || RT_DEFAULTS.voice;
-  const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
-  const rtcFactory = opts && opts.rtcFactory;
-  const getUserMediaFn = (opts && opts.getUserMediaFn) ||
-    (typeof navigator !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
-      ? navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices) : null);
-  const audioEl = (opts && opts.audioEl) || null;
-  const closeTimeoutMs = (opts && typeof opts.closeTimeoutMs === "number") ? opts.closeTimeoutMs : 1500;
-  if (!fetchFn) throw new Error("fetch 不可用");
-  if (!apiKey) throw new Error("缺少 API Key");
-  if (!rtcFactory && typeof RTCPeerConnection === "undefined") throw new Error("浏览器不支持 WebRTC");
-  if (!getUserMediaFn) throw new Error("浏览器不支持麦克风");
-
-  const listeners = {};
-  const on = (ev, cb) => { (listeners[ev] = listeners[ev] || []).push(cb); };
-  const emit = (ev, data) => { (listeners[ev] || []).forEach((cb) => { try { cb(data); } catch (e) {} }); };
-  let pc = null, dc = null, micStream = null, closed = false, cleaned = false;
-
-  function sendEvent(obj) {
-    if (!dc || dc.readyState !== "open") return false;
-    try { dc.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
-  }
-  function sendSessionUpdate(instructions) {
-    sendEvent({
-      type: "session.update",
-      session: {
-        type: "realtime",
-        instructions: instructions || "",
-        audio: {
-          input: {
-            transcription: { model: "gpt-4o-transcribe" },
-            turn_detection: { type: "server_vad" },
-          },
-          output: { voice },
-        },
-      },
-    });
-  }
-  function cleanup() {
-    if (cleaned) return;
-    cleaned = true;
-    try { if (dc) dc.close(); } catch (e) {}
-    try { if (pc) pc.close(); } catch (e) {}
-    try { if (micStream) micStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); } catch (e) {}
-    try { if (audioEl) audioEl.srcObject = null; } catch (e) {}
-  }
-  function waitIceComplete(conn, timeoutMs) {
-    return new Promise((resolve, reject) => {
-      if (conn.iceGatheringState === "complete") return resolve();
-      const timer = setTimeout(() => {
-        try { conn.removeEventListener("icegatheringstatechange", onState); } catch (e) {}
-        reject(new Error("ICE 收集超时"));
-      }, timeoutMs || 10000);
-      const onState = () => {
-        if (conn.iceGatheringState !== "complete") return;
-        clearTimeout(timer);
-        try { conn.removeEventListener("icegatheringstatechange", onState); } catch (e) {}
-        resolve();
-      };
-      try { conn.addEventListener("icegatheringstatechange", onState); } catch (e) {}
-      onState();
-    });
-  }
-  function handleEvent(raw) {
-    let ev;
-    try { ev = JSON.parse(raw); } catch (e) { return; }
-    if (!ev || typeof ev.type !== "string") return;
-    switch (ev.type) {
-      case "session.created": emit("session-created", ev); break;
-      case "session.updated":
-        emit("ready", ev);
-        sendEvent({ type: "response.create" }); // 让模型先开口打招呼
-        break;
-      case "conversation.item.input_audio_transcription.completed":
-        if (ev.transcript) emit("user-transcript", ev.transcript);
-        break;
-      case "response.output_audio_transcript.delta":
-        if (typeof ev.delta === "string" && ev.delta) emit("scammer-transcript-delta", ev.delta);
-        break;
-      case "response.output_audio_transcript.done":
-        emit("scammer-transcript-done", ev.transcript || "");
-        break;
-      case "input_audio_buffer.speech_started": emit("user-speaking"); break;
-      case "response.done": emit("response-done", ev); break;
-      case "session.closed": emit("closed", ev); cleanup(); break;
-      case "error": emit("error", ev); break;
-      default: break;
-    }
-  }
-
-  async function connect(instructions) {
-    if (closed) throw new Error("已关闭");
-    // 1) 用用户自己的 Key 换临时密钥（ek_…，短命）
-    const mintRes = await fetchFn(baseUrl + "/realtime/client_secrets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-      body: JSON.stringify({ session: { type: "realtime", model } }),
-    });
-    if (!mintRes.ok) throw new Error("换临时密钥失败：HTTP " + mintRes.status);
-    const mintData = await mintRes.json();
-    const ephemeralKey = mintData && mintData.value;
-    if (typeof ephemeralKey !== "string" || !ephemeralKey) throw new Error("临时密钥格式不对");
-
-    // 2) WebRTC：麦克风 + 数据通道 + SDP offer
-    const createPC = rtcFactory || (() => new RTCPeerConnection());
-    pc = createPC();
-    const audio = audioEl || (typeof document !== "undefined" ? document.createElement("audio") : null);
-    if (audio) {
-      audio.autoplay = true;
-      pc.ontrack = (e) => {
-        try {
-          audio.srcObject = e.streams[0];
-          const p = audio.play && audio.play();
-          if (p && p.catch) p.catch(() => emit("needs-play"));
-        } catch (err) {}
-      };
-    }
-    micStream = await getUserMediaFn({ audio: true });
-    micStream.getAudioTracks().forEach((t) => pc.addTrack(t, micStream));
-    dc = pc.createDataChannel("oai-events");
-    dc.onmessage = (ev) => handleEvent(ev.data);
-    dc.onclose = () => { if (!closed) emit("closed"); };
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await waitIceComplete(pc, 10000);
-    const sdp = pc.localDescription && pc.localDescription.sdp;
-    if (!sdp) throw new Error("拿不到本地 SDP");
-
-    // 3) SDP 交换：POST /v1/realtime/calls，body 是 SDP 文本，返回 SDP answer 文本
-    const sdpRes = await fetchFn(baseUrl + "/realtime/calls", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + ephemeralKey, "Content-Type": "application/sdp" },
-      body: sdp,
-    });
-    if (!sdpRes.ok) throw new Error("建立通话失败：HTTP " + sdpRes.status);
-    const answerSdp = await sdpRes.text();
-    if (!answerSdp || !answerSdp.trim()) throw new Error("通话应答为空");
-    await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
-
-    // 4) 数据通道打开后下发人设指令；若已开则直接发
-    if (dc.readyState === "open") sendSessionUpdate(instructions);
-    else dc.onopen = () => sendSessionUpdate(instructions);
-    return true;
-  }
-
-  function sendText(text) {
-    if (!dc || dc.readyState !== "open" || !text) return false;
-    sendEvent({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
-    sendEvent({ type: "response.create" });
-    return true;
-  }
-  function close() {
-    if (closed) return;
-    closed = true;
-    try { sendEvent({ type: "session.close" }); } catch (e) {}
-    setTimeout(cleanup, closeTimeoutMs);
-  }
-  return { connect, close, sendText, on, get closed() { return closed; } };
-}
-
 // Node 环境导出；浏览器里直接用全局变量
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
@@ -3218,6 +3028,5 @@ if (typeof module !== "undefined" && module.exports) {
     effectiveTimer, flagCategory, buildEncyclopedia,
     AI_DEFAULTS, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
-    RT_DEFAULTS, RT_VOICES, createRealtimeClient,
   };
 }

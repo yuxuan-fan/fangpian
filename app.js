@@ -7,10 +7,7 @@ let session = null;          // 当前演练（第 2 段）的会话
 let currentPersona = null;
 let hellMode = false;
 let timerId = null;
-let callTimerId = null;
-let callSeconds = 0;
 let lastUserReceipt = null;
-let voiceMode = false;       // 电话场景：骗子消息以语音条呈现
 let aiWaiting = false;
 let aiStarting = false;
 
@@ -180,330 +177,6 @@ function renderAiSettings() {
   if (!s.enabled) st.textContent = "AI 模式未开启：现在玩的是剧本模式。";
   else if (!s.hasKey) st.textContent = "⚠ AI 模式已开启，但还没填 Key——填了 Key 才能让 AI 骗你。";
   else st.textContent = "✓ AI 模式已开启，Key 已保存 " + maskedKey(s.apiKey) + "。Key 只存在你的浏览器里。";
-}
-
-// ---------- 语音通话：拼装链路（第 1 步，免费）→ 语音模型（第 2 步，按分钟）→ 文字剧本 ----------
-// 优先级自动降级：语音模型（Realtime）→ 拼装语音（SpeechRecognition + 文字大模型 + speechSynthesis）→ 文字剧本。
-// 语音不录音、不上传、不保存；音频只在通话中流动。
-const RT_KEY = "fangpian_rt_key";
-const RT_BASE_KEY = "fangpian_rt_base";
-const RT_MODEL_KEY = "fangpian_rt_model";
-const RT_VOICE_KEY = "fangpian_rt_voice";
-const VOICE_PREF_KEY = "fangpian_voice_pref";
-const TTS_VOICE_KEY = "fangpian_tts_voice";
-const VOICE_PREF_OPTIONS = [
-  { id: "auto", label: "自动（有语音模型用语音模型，否则拼装语音）" },
-  { id: "realtime", label: "语音模型优先" },
-  { id: "pipeline", label: "拼装语音优先" },
-  { id: "off", label: "关闭语音" },
-];
-let callVoice = null;      // 当前通话的语音控制器 {mode, stop}，null 表示文字模式
-let voiceTipShown = false; // 语音隐私小提示每页只显示一次
-
-function getVoiceSettings() {
-  let rtKey = "", rtBase = "", rtModel = "", rtVoice = "", pref = "", ttsVoice = "";
-  try {
-    rtKey = localStorage.getItem(RT_KEY) || "";
-    rtBase = localStorage.getItem(RT_BASE_KEY) || "";
-    rtModel = localStorage.getItem(RT_MODEL_KEY) || "";
-    rtVoice = localStorage.getItem(RT_VOICE_KEY) || "";
-    pref = localStorage.getItem(VOICE_PREF_KEY) || "";
-    ttsVoice = localStorage.getItem(TTS_VOICE_KEY) || "";
-  } catch (e) {}
-  return {
-    rtKey, hasRtKey: rtKey.length > 0,
-    rtBase: rtBase || RT_DEFAULTS.baseUrl,
-    rtModel: rtModel || RT_DEFAULTS.model,
-    rtVoice: rtVoice || RT_DEFAULTS.voice,
-    pref: pref || "auto",
-    ttsVoice,
-  };
-}
-function speechRecognitionSupported() {
-  return typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-}
-function canUseRealtime() {
-  return typeof RTCPeerConnection !== "undefined" &&
-    typeof navigator !== "undefined" && navigator.mediaDevices && !!navigator.mediaDevices.getUserMedia &&
-    getVoiceSettings().hasRtKey;
-}
-function canUsePipeline() {
-  return speechRecognitionSupported();
-}
-function renderVoiceSettings() {
-  const s = getVoiceSettings();
-  const prefEl = $("voicePref");
-  if (prefEl) {
-    prefEl.innerHTML = "";
-    VOICE_PREF_OPTIONS.forEach((o) => {
-      const opt = document.createElement("option");
-      opt.value = o.id; opt.textContent = o.label;
-      if (o.id === s.pref) opt.selected = true;
-      prefEl.appendChild(opt);
-    });
-  }
-  if ($("rtBaseUrl") && !$("rtBaseUrl").value) $("rtBaseUrl").value = s.rtBase;
-  if ($("rtModel") && !$("rtModel").value) $("rtModel").value = s.rtModel;
-  if ($("rtKey")) $("rtKey").value = "";
-  if ($("rtKey")) $("rtKey").placeholder = s.hasRtKey ? "已保存 " + maskedKey(s.rtKey) + "（留空不改）" : "粘贴 OpenAI API Key";
-  const voiceEl = $("rtVoice");
-  if (voiceEl) {
-    voiceEl.innerHTML = "";
-    RT_VOICES.forEach((v) => {
-      const opt = document.createElement("option");
-      opt.value = v; opt.textContent = v;
-      if (v === s.rtVoice) opt.selected = true;
-      voiceEl.appendChild(opt);
-    });
-  }
-  renderTtsVoiceOptions();
-  const st = $("voiceStatus2");
-  if (!st) return;
-  const rtOk = canUseRealtime();
-  const pipeOk = canUsePipeline();
-  st.textContent = "语音模型：" + (s.hasRtKey ? "已配 Key ✓" : "未配 Key（在设置里填 OpenAI Key，按分钟计费）") + "；" +
-    "拼装语音：" + (pipeOk ? "可用（免费）" : "这个浏览器不支持语音识别") + "。";
-}
-function renderTtsVoiceOptions() {
-  const sel = $("ttsVoice");
-  if (!sel || !("speechSynthesis" in window)) return;
-  const prev = sel.value || getVoiceSettings().ttsVoice;
-  let voices = [];
-  try { voices = window.speechSynthesis.getVoices() || []; } catch (e) {}
-  sel.innerHTML = "";
-  const auto = document.createElement("option");
-  auto.value = ""; auto.textContent = "自动（中文优先）";
-  sel.appendChild(auto);
-  voices.forEach((v) => {
-    const opt = document.createElement("option");
-    opt.value = v.name; opt.textContent = v.name + "（" + v.lang + "）";
-    sel.appendChild(opt);
-  });
-  if (prev) sel.value = prev;
-}
-function pickTtsVoice() {
-  try {
-    const voices = window.speechSynthesis.getVoices() || [];
-    const want = getVoiceSettings().ttsVoice;
-    if (want) { const v = voices.find((x) => x.name === want); if (v) return v; }
-    return voices.find((x) => /zh[-_](CN|TW|HK)/i.test(x.lang || "")) ||
-      voices.find((x) => /^zh/i.test(x.lang || "")) || null;
-  } catch (e) { return null; }
-}
-function setVoiceUI(mode, statusText) {
-  const pill = $("voiceStatus");
-  if (pill) {
-    if (!mode) { pill.classList.add("hidden"); }
-    else {
-      pill.classList.remove("hidden");
-      pill.textContent = (mode === "realtime" ? "🎙 语音模型" : "🎙 拼装语音") + (statusText ? " · " + statusText : "");
-    }
-  }
-  const btn = $("callVoiceBtn");
-  if (btn) {
-    btn.classList.toggle("voice-on", !!mode);
-    btn.classList.toggle("listening", mode === "pipeline" && statusText === "聆听中…");
-    btn.querySelector("span").textContent = mode ? "语音中" : "语音";
-  }
-}
-function stopVoiceCall(silent) {
-  if (!callVoice) return;
-  const c = callVoice;
-  callVoice = null;
-  try { if (c.stop) c.stop(); } catch (e) {}
-  if (session) session.voice = false;
-  setVoiceUI(null);
-  if (!silent && session && !session.ended) addSystemMsg("已切回文字模式。");
-}
-
-// ---------- 第 1 步：拼装语音（SpeechRecognition + 文字大模型 + speechSynthesis，免费） ----------
-function speakText(text) {
-  if (!("speechSynthesis" in window) || !text) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 1.05;
-    const v = pickTtsVoice();
-    if (v) u.voice = v;
-    u.onstart = () => { if (callVoice && callVoice.mode === "pipeline") setVoiceUI("pipeline", "对方正在说话…"); };
-    u.onend = () => { if (callVoice && callVoice.mode === "pipeline") setVoiceUI("pipeline", "聆听中…"); };
-    window.speechSynthesis.speak(u);
-  } catch (e) {}
-}
-function startPipelineVoice() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const rec = new SR();
-  rec.lang = "zh-CN";
-  rec.continuous = true;
-  rec.interimResults = true;
-  let lastFinal = "";
-  let speaking = false;
-  try { window.speechSynthesis.addEventListener("voiceschanged", renderTtsVoiceOptions); } catch (e) {}
-  rec.onresult = (ev) => {
-    let interim = "", final = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      const r = ev.results[i];
-      if (r.isFinal) final += r[0].transcript;
-      else interim += r[0].transcript;
-    }
-    if (interim && speaking) {
-      // 用户打断：停掉正在读的合成语音
-      try { window.speechSynthesis.cancel(); } catch (e) {}
-      speaking = false;
-    }
-    if (final && final.trim() && final.trim() !== lastFinal) {
-      lastFinal = final.trim();
-      handleVoiceTranscript(final.trim());
-    }
-  };
-  rec.onerror = (ev) => {
-    if (!callVoice || callVoice.mode !== "pipeline") return;
-    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-      addSystemMsg("麦克风权限被拒绝了，语音模式已关闭，继续用文字。");
-      stopVoiceCall();
-    } else if (ev.error === "no-speech" || ev.error === "aborted") {
-      // 无声或被打断：忽略，继续聆听
-    } else {
-      addSystemMsg("语音识别出问题了（" + ev.error + "），已切回文字模式。");
-      stopVoiceCall();
-    }
-  };
-  rec.onend = () => {
-    // 持续聆听：识别自己停了就再启动（除非已经关掉语音）
-    if (callVoice && callVoice.mode === "pipeline") { try { rec.start(); } catch (e) {} }
-  };
-  try { rec.start(); } catch (e) {
-    addSystemMsg("语音识别启动失败，已切回文字模式。");
-    return;
-  }
-  if (session) { session.voice = true; session.voiceLog = session.voiceLog || []; session.voiceModeUsed = "pipeline"; }
-  callVoice = {
-    mode: "pipeline",
-    stop: () => {
-      try { rec.onend = null; rec.stop(); } catch (e) {}
-      try { window.speechSynthesis.cancel(); } catch (e) {}
-    },
-  };
-  setVoiceUI("pipeline", "聆听中…");
-  if (!voiceTipShown) {
-    voiceTipShown = true;
-    addSystemMsg("🎙 语音只在本地识别和播放，不录音、不上传、不保存。");
-  }
-}
-async function handleVoiceTranscript(text) {
-  if (!session || session.ended) return;
-  session.voiceLog = session.voiceLog || [];
-  session.voiceLog.push({ role: "user", text });
-  const said = await onUserReply(text, categorize(text));
-  if (!session || session.ended) return;
-  if (said) {
-    session.voiceLog.push({ role: "scammer", text: said });
-    if (callVoice && callVoice.mode === "pipeline") speakText(said);
-  }
-}
-
-// ---------- 第 2 步：语音模型实时通话（Realtime API，WebRTC，按分钟计费） ----------
-function buildVoiceInstructions(persona) {
-  const lines = [
-    "你正在参与一场防骗教育模拟演练。你扮演一名诈骗分子（" + persona.name + "：" + persona.role + "），正在和用户打电话。",
-    "人设背景：" + persona.desc,
-    "你的目标是：像真骗子打电话一样，用话术一步步诱导用户上当——这是演练，目的是让用户练习识破骗局。",
-    "说话方式：像真人打电话一样口语、自然、有停顿感；句子短，每次只说 1–2 句；可以带一点“嗯”“啊”“那个”这样的口头语；不要像朗读说明书。",
-    "对话策略：先建立信任（不要一上来就提要求），再提出要求，最后用限时、恐吓、情感施压逼用户就范；用户起疑时要狡辩、转移话题，绝不能承认自己是骗子。",
-  ];
-  if (session && session.hell) {
-    lines.push("现在是地狱模式：你更有耐心，先建立信任再提要求，红旗要藏得更深，不要一上来就露馅。");
-  }
-  if (session) {
-    const step = currentStep(session);
-    if (step) lines.push("本次通话的开场意图（参考，不要照抄）：" + step.text);
-  }
-  lines.push(
-    "绝对不能做的事：",
-    "1. 不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）。",
-    "2. 不能教任何骗术实操细节（怎么做假证件、怎么洗钱、怎么躲避追查一律不讲）。",
-    "3. 不能跳出角色，不能说自己是 AI、是语言模型、是在演练。",
-  );
-  return lines.join("\n");
-}
-async function startRealtimeVoice() {
-  const vs = getVoiceSettings();
-  const client = createRealtimeClient({
-    apiKey: vs.rtKey, baseUrl: vs.rtBase, model: vs.rtModel, voice: vs.rtVoice,
-  });
-  let scammerRow = null, scammerText = "";
-  if (session) { session.voice = true; session.voiceLog = session.voiceLog || []; session.voiceModeUsed = "realtime"; }
-  client.on("ready", () => setVoiceUI("realtime", "通话中 · 说话即可"));
-  client.on("user-transcript", (text) => {
-    if (!session || session.ended) return;
-    addUserMsg("🎙 " + text);
-    session.log.push({ role: "user", text });
-    session.voiceLog.push({ role: "user", text });
-    session.turns++;
-    updateScore();
-  });
-  client.on("scammer-transcript-delta", (delta) => {
-    if (!session || session.ended) return;
-    if (!scammerRow) {
-      scammerRow = addScammerMsg("", null, false, true);
-      scammerText = "";
-    }
-    scammerText += delta;
-    const vt = scammerRow.querySelector(".voice-text");
-    if (vt) vt.textContent = scammerText;
-  });
-  client.on("scammer-transcript-done", (text) => {
-    if (text) scammerText = text;
-    if (scammerRow) {
-      const vt = scammerRow.querySelector(".voice-text");
-      if (vt) vt.textContent = scammerText;
-    }
-    if (scammerText && session && !session.ended) {
-      session.log.push({ role: "scammer", text: scammerText });
-      session.voiceLog.push({ role: "scammer", text: scammerText });
-    }
-    scammerRow = null;
-    scammerText = "";
-  });
-  client.on("user-speaking", () => setVoiceUI("realtime", "你正在说话…"));
-  client.on("response-done", () => setVoiceUI("realtime", "通话中 · 说话即可"));
-  client.on("error", () => {
-    addSystemMsg("语音模型出错了，已切回文字模式。");
-    stopVoiceCall();
-  });
-  client.on("closed", () => { if (callVoice && callVoice.mode === "realtime") stopVoiceCall(true); });
-  setVoiceUI("realtime", "正在连接语音模型…");
-  await client.connect(buildVoiceInstructions(currentPersona));
-  callVoice = { mode: "realtime", client, stop: () => { try { client.close(); } catch (e) {} } };
-  if (session) clearTimer(); // 语音模型自由对话，不走剧本倒计时
-  activeChoiceBar().innerHTML = "";
-  if (!voiceTipShown) {
-    voiceTipShown = true;
-    addSystemMsg("🎙 语音模型实时通话：音频只在通话中流动，不录音、不保存；按分钟计费，走你自己的 Key。");
-  }
-}
-async function startVoiceCall() {
-  if (!voiceMode) return; // 只有电话场景能开语音
-  if (callVoice) { stopVoiceCall(); return; }
-  if (!session || session.ended) return;
-  const pref = getVoiceSettings().pref;
-  if (pref === "off") { addSystemMsg("语音通话已在设置里关闭。"); return; }
-  if ((pref === "auto" || pref === "realtime") && canUseRealtime()) {
-    try {
-      await startRealtimeVoice();
-      return;
-    } catch (e) {
-      addSystemMsg("语音模型接不通（" + (e && e.message ? e.message : "未知错误") + "），已切到拼装语音。");
-    }
-  }
-  if (pref !== "realtime" && canUsePipeline()) {
-    startPipelineVoice();
-    return;
-  }
-  if (pref === "realtime") addSystemMsg("语音模型需要先在设置里填 OpenAI Key（语音模型按分钟计费）。");
-  else if (!speechRecognitionSupported()) addSystemMsg("这个浏览器不支持语音识别，继续用文字模式。");
-  else addSystemMsg("语音模式出了点问题，继续用文字模式。");
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
@@ -681,34 +354,59 @@ function directorPick() {
   });
   return { persona: pool[0], weak: w, wins, losses };
 }
-function directorLine(pick) {
+// 导演给主线故事的开局简报：人设由故事剧本定死，只说弱点和难度，不推荐人设。
+function directorStoryLine(pick, persona) {
   if (!pick) return "";
   const parts = [];
-  if (pick.weak) parts.push("你最近在「" + pick.weak.cat + "」上栽了 " + pick.weak.missed + " 次");
-  if (pick.wins >= 4) parts.push("最近 5 局赢了 " + pick.wins + " 局，难度上调");
-  else if (pick.losses >= 3) parts.push("最近 5 局输了 " + pick.losses + " 局，先练简单的");
-  const head = parts.length ? parts.join("，") + "，" : "";
-  return "🎬 导演说：" + head + "这次推荐「" + pick.persona.name + "」，" +
-    ((weakness.personas[pick.persona.id] || 0) === 0 ? "还没打过的新对手。" : "再练一次。");
+  if (pick.weak) parts.push("你最近在「" + pick.weak.cat + "」上栽了 " + pick.weak.missed + " 次，这局「" + persona.name + "」会盯着这点下手");
+  if (pick.wins >= 4) parts.push("最近 5 局赢了 " + pick.wins + " 局，难度上调，他会逼得更紧");
+  else if (pick.losses >= 3) parts.push("最近 5 局输了 " + pick.losses + " 局，先练简单的，我会提醒你盯着弱点");
+  const head = parts.length ? parts.join("，") + "。" : "还没看出明显弱点，正常开局。";
+  return "🎬 导演说：" + head;
 }
-// AI 导演（BYOK 文字大模型）：在规则推荐的基础上，让大模型给一句开场白；失败就用规则版
-async function directorAiSuggest(pick) {
+// 导演施压变体：按玩家最弱的红旗类别，从该类别的施压句里轮换一句，
+// 拼到骗子当前这步的台词后面——骗子会盯着你的弱点下手。只在故事对局里用。
+const DIRECTOR_PRESSURE = {
+  "身份冒充": ["我是官方的人，你还不信？", "你去问别人，只会耽误你自己的事。"],
+  "索要信息": ["就差这一步了，把信息发过来就行。", "别犹豫，信息一到马上给你办。"],
+  "限时施压": ["就剩最后几分钟了，过了就没了。", "别磨蹭，通道马上关闭。"],
+  "情感操控": ["你就信我这一次，不会害你的。", "这事别告诉家里人，告诉了就办不成了。"],
+  "诱饵话术": ["这回报你上哪儿找去，过了这村没这店。", "别人都拿到了，就差你了。"],
+  "规避核实": ["不用打电话核实，问了反而坏事。", "你查也没用，这事只有我能办。"],
+  "其他可疑信号": ["按我说的做，马上就能解决。", "别多想，赶紧的。"],
+};
+function directorPressureFor(session, step) {
+  if (!session || !session.director || !step) return "";
+  const d = session.director;
+  const flags = step.flags || [];
+  if (!flags.length) return "";
+  const weak = d.weak ? d.weak.cat : null;
+  const hitsWeak = weak && flags.some((f) => flagCategory(f.label) === weak);
+  if (!hitsWeak && !(d.wins >= 4)) return "";
+  const table = DIRECTOR_PRESSURE[weak] || DIRECTOR_PRESSURE["其他可疑信号"];
+  return table[(session.stepIndex || 0) % table.length];
+}
+function directorPressureText(session, step, text) {
+  const p = directorPressureFor(session, step);
+  return p ? text + " " + p : text;
+}
+// AI 导演（BYOK 文字大模型）：给固定人设的故事对局来一句战术建议；失败就返回 null（调用方只用规则版简报）
+async function directorAiStoryLine(pick, persona) {
   const s = getAiSettings();
   if (!s.enabled || !s.hasKey) return null;
   try {
     const client = createLlmClient({ baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey, timeoutMs: 8000 });
     const weak = pick.weak ? ("玩家最弱的红旗类别是「" + pick.weak.cat + "」，漏了 " + pick.weak.missed + " 次") : "玩家还没有明显的弱点";
     const res = await client.chat([
-      { role: "system", content: "你是防骗演练的 AI 导演。你只负责推荐下一局的人设和一句开场白，不生成诈骗实操细节。只回 JSON：{\"personaId\": \"人设id\", \"line\": \"一句中文开场白，不超过 30 字\"}。人设 id 只能从下面列表里选。" },
-      { role: "user", content: weak + "。候选人设：" + PLAYABLE_IDS.map((id) => id + "（" + getPersona(id).name + "）").join("、") + "。推荐一个最适合练弱点的人设。" },
+      { role: "system", content: "你是防骗演练的 AI 导演。你只负责给玩家一句战术建议，不生成诈骗实操细节，不索要真实个人信息。只回 JSON：{\"line\": \"一句中文建议，不超过 30 字\"}。" },
+      { role: "user", content: weak + "。这局对手是「" + persona.name + "」（" + persona.role + "）。给玩家一句怎么对付他的建议。" },
     ]);
     if (!res || !res.text) return null;
     const m = res.text.match(/\{[\s\S]*\}/);
     if (!m) return null;
     const obj = JSON.parse(m[0]);
-    const p = getPersona(obj.personaId);
-    if (!p || !PLAYABLE_IDS.includes(p.id)) return null;
-    return { persona: p, line: String(obj.line || "").slice(0, 60) };
+    const line = String(obj.line || "").trim().slice(0, 60);
+    return line || null;
   } catch (e) { return null; }
 }
 
@@ -770,7 +468,6 @@ function markNotifRead(id) {
 
 function clearTimers() {
   if (timerId) { clearInterval(timerId); timerId = null; }
-  if (callTimerId) { clearInterval(callTimerId); callTimerId = null; }
 }
 // 只清倒计时（不碰通话计时）
 function clearTimer() {
@@ -916,7 +613,6 @@ function enterPhoneAfterGate() {
 // 轻量剧本：不用演练会话，只用聊天屏 + 选项；分数只进手机，不进注册。
 function runDay1Beat(ep) {
   journey.campaignEpisode = ep;
-  voiceMode = false;
   currentPersona = getPersona("rebate");
   session = null; // 小场景不用演练会话，顺带清掉上一局的残 session
   $("chatAvatar").innerHTML = avatarFor("helper", 40);
@@ -1358,35 +1054,23 @@ function startScenarioById(id) {
 }
 
 // ---------- 电话场景：来电 → 接听 → 通话 ----------
+// 来电响铃（纯文字：接听后进文字聊天，不再有语音通话界面）
 function startCall(persona) {
   currentPersona = persona;
-  voiceMode = true;
   $("callAvatar").innerHTML = avatarFor(persona.id, 96);
   $("callName").textContent = persona.name;
   $("callNumber").textContent = persona.id === "child" ? "新号码 138****5200" : persona.id === "police" ? "010-****110" : "视频通话";
   $("callRinging").classList.remove("hidden");
-  $("callActive").classList.add("hidden");
   showScreen("screenCall");
   startRingtone();
   vibrate([200, 100, 200]);
 }
 
+// 接听：进文字聊天（骗子用文字发消息，玩家用文字回）
 function answerCall() {
   const p = currentPersona;
   stopRingtone();
   $("callRinging").classList.add("hidden");
-  $("callActive").classList.remove("hidden");
-  $("callAvatar2").innerHTML = avatarFor(p.id, 40);
-  $("callName2").textContent = p.name;
-  $("callLog").innerHTML = "";
-  $("callChoiceBar").innerHTML = "";
-  callSeconds = 0;
-  $("callTimer").textContent = "00:00";
-  clearTimers();
-  callTimerId = setInterval(() => {
-    callSeconds++;
-    $("callTimer").textContent = String(Math.floor(callSeconds / 60)).padStart(2, "0") + ":" + String(callSeconds % 60).padStart(2, "0");
-  }, 1000);
   startDrillSession(p.id);
 }
 
@@ -1401,7 +1085,6 @@ function declineCall() {
 // ---------- 退款场景：淘宝订单页 ----------
 function showOrder(persona) {
   currentPersona = persona;
-  voiceMode = false;
   $("orderNotice").innerHTML = `<span class="order-notice-ic">💬</span><span><strong>官方客服：</strong>您的退款申请被拒绝了，需要重新提交。</span>`;
   $("orderTimeline").innerHTML = `<div class="order-timeline-title">退款进度</div><ul><li>● 12月03日 申请退款 ¥1,980.00</li><li>● 12月04日 审核中</li><li>● <strong style="color:#b91c1c">12月05日 退款被拒绝</strong></li></ul>`;
   $("orderDetailBody").innerHTML = `<p style="margin:0 0 8px">退款金额：<strong>¥1,980.00</strong></p><p style="margin:0 0 8px">退款原因：商品质量问题</p><p style="margin:0 0 8px">审核结果：<strong style="color:#b91c1c">已拒绝</strong></p><p style="margin:0">如有疑问，请联系官方客服核实。</p>`;
@@ -1422,20 +1105,29 @@ async function startDrillSession(personaId) {
   session.lastKind = null;
   session.skepticalCount = 0; // 主线“拖住”：反问/质疑的次数
   lastUserReceipt = null;
-  const log = voiceMode ? $("callLog") : $("chatLog");
+  const log = $("chatLog");
   log.innerHTML = "";
-  const bar = voiceMode ? $("callChoiceBar") : $("choiceBar");
+  const bar = $("choiceBar");
   bar.innerHTML = "";
-  if (!voiceMode) {
-    $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
-    $("chatName").textContent = currentPersona.name;
-    $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
-  }
+  $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
+  $("chatName").textContent = currentPersona.name;
+  $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
   updateScore();
   // 战役开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
   if (journey.campaignPrelude) {
     addScammerMsg(journey.campaignPrelude, null, false, false);
     journey.campaignPrelude = null;
+  }
+  // 主线故事：AI 导演按已记录的弱点介入——开局简报 + 对局内施压变体
+  if (journey.campaignEpisode) {
+    const pick = directorPick();
+    session.director = { weak: pick.weak, wins: pick.wins, losses: pick.losses };
+    addSystemMsg(directorStoryLine(pick, currentPersona));
+    if (session.aiActive) {
+      directorAiStoryLine(pick, currentPersona).then((line) => {
+        if (line && session && !session.ended && session.stepIndex === 0) addSystemMsg("🎬 导演建议：" + line);
+      });
+    }
   }
   if (session.aiActive) {
     showTyping();
@@ -1456,29 +1148,28 @@ async function startDrillSession(personaId) {
     }
     renderStepMessage(currentStep(session));
   }
-  showScreen(voiceMode ? "screenCall" : "screenChat");
+  showScreen("screenChat");
   updateScore();
   aiStarting = false;
 }
 
 function startChatDrill(persona) {
   currentPersona = persona;
-  voiceMode = false;
   startDrillSession(persona.id);
 }
 
 function activeLog() {
-  return voiceMode ? $("callLog") : $("chatLog");
+  return $("chatLog");
 }
 function activeChoiceBar() {
-  return voiceMode ? $("callChoiceBar") : $("choiceBar");
+  return $("choiceBar");
 }
 function activeTimerWrap() {
-  return voiceMode ? $("callTimerWrap") : $("chatTimerWrap");
+  return $("chatTimerWrap");
 }
 function setInputDisabled(disabled) {
-  const inp = voiceMode ? $("callFreeInput") : $("freeInput");
-  const btn = voiceMode ? $("callSendBtn") : $("sendBtn");
+  const inp = $("freeInput");
+  const btn = $("sendBtn");
   inp.disabled = disabled;
   btn.disabled = disabled;
 }
@@ -1505,29 +1196,7 @@ function addMsg(text, who) {
   const avatar = el("span", "avatar-slot");
   avatar.innerHTML = who === "scammer" ? avatarFor(currentPersona.id, 34) : avatarFor("user", 34);
   const body = el("div", "msg-body");
-  if (who === "scammer" && voiceMode) {
-    // 电话场景：骗子的话以语音条呈现（点一下可播放动画，下方附文字）
-    const dur = clamp(2 + Math.round(text.length / 6), 3, 20);
-    const vb = el("div", "voice-bubble");
-    const play = el("span", "voice-play", "▶");
-    const bars = el("span", "voice-bars");
-    for (let i = 0; i < 14; i++) {
-      const b = document.createElement("i");
-      b.style.height = (5 + Math.round(Math.random() * 14)) + "px";
-      bars.appendChild(b);
-    }
-    vb.appendChild(play);
-    vb.appendChild(bars);
-    vb.appendChild(el("span", "voice-dur", "0:" + String(dur).padStart(2, "0")));
-    vb.addEventListener("click", () => {
-      vb.classList.toggle("playing");
-      play.textContent = vb.classList.contains("playing") ? "❚❚" : "▶";
-    });
-    body.appendChild(vb);
-    body.appendChild(el("div", "voice-text", text));
-  } else {
-    body.appendChild(el("div", "bubble", text));
-  }
+  body.appendChild(el("div", "bubble", text));
   const meta = el("div", "msg-meta");
   meta.appendChild(el("span", "msg-time", nowTime()));
   if (who === "user") {
@@ -1667,10 +1336,9 @@ function renderStepMessage(step) {
   if (step.twist) {
     const banner = el("div", "twist-banner", step.twist.banner);
     activeLog().appendChild(banner);
-    if (voiceMode) $("callName2").textContent = step.twist.newRole;
-    else $("chatName").textContent = step.twist.newRole;
+    $("chatName").textContent = step.twist.newRole;
   }
-  addScammerMsg(step.aiText || step.text, step, true, !!step.aiGenerated);
+  addScammerMsg(directorPressureText(session, step, step.aiText || step.text), step, true, !!step.aiGenerated);
   // 第 8 轮：步骤自带的交易（比如小额返利到账）——只在玩家顺从上一选项时结算一次
   if (step.tx && session && !session.txDone.has(step)) {
     const wentAlong = !session.lastKind || session.lastKind === "compliant" || session.lastKind === "neutral";
@@ -1707,7 +1375,7 @@ function renderChoices(step) {
 
 function updateScore() {
   const total = session ? session.score : 0;
-  const chip = voiceMode ? $("callScore") : $("chatScore");
+  const chip = $("chatScore");
   if (chip) chip.textContent = total + " 分";
 }
 
@@ -1767,22 +1435,10 @@ async function onUserReply(text, kind, choice) {
 }
 
 function onFreeText() {
-  const input = voiceMode ? $("callFreeInput") : $("freeInput");
+  const input = $("freeInput");
   const text = input.value.trim();
   if (!text) return;
   input.value = "";
-  // 语音模型通话中：打字也直接发给模型
-  if (callVoice && callVoice.mode === "realtime" && callVoice.client) {
-    addUserMsg(text);
-    if (session && !session.ended) {
-      session.log.push({ role: "user", text });
-      session.voiceLog = session.voiceLog || [];
-      session.voiceLog.push({ role: "user", text });
-      session.turns++;
-    }
-    callVoice.client.sendText(text);
-    return;
-  }
   onUserReply(text, categorize(text));
 }
 
@@ -1793,11 +1449,7 @@ function finishDrill() {
   clearTimers();
   stopRingtone();
   if (!session) return;
-  const voiceModeUsed = callVoice ? callVoice.mode : (session.voiceModeUsed || "text");
-  stopVoiceCall();
   const d = debrief(session);
-  d.voiceMode = voiceModeUsed;
-  d.voiceLog = session.voiceLog || [];
   // 钱包：第 8 轮按步扣款的人设（刷单返利/投资群）按实际垫付算；其他人设照旧：上当整笔扣，举报 +¥50
   const p = session.persona;
   let moneyDelta = 0, moneyNote = "";
@@ -1902,9 +1554,7 @@ function showEnding(d) {
 }
 function restartStory() {
   clearTimers();
-  stopVoiceCall(true);
   session = null;
-  voiceMode = false;
   journey.campaignEpisode = null;
   journey.campaignPrelude = null;
   story = freshStory();
@@ -2005,7 +1655,6 @@ function renderRecords() {
 let lastScreen = "screenHome";
 function openSheet() {
   renderAiSettings();
-  renderVoiceSettings();
   $("hellToggle").checked = hellMode;
   // 红旗百科：主线通关后解锁，通关前不跟主线抢位置
   const ency = $("encyBtn");
@@ -2096,16 +1745,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("callAnswerBtn").addEventListener("click", answerCall);
   $("callDeclineBtn").addEventListener("click", declineCall);
-  $("callHangupBtn").addEventListener("click", hangupFlow);
-  $("callReportBtn").addEventListener("click", reportFlow);
-  $("callMuteBtn").addEventListener("click", (e) => e.currentTarget.classList.toggle("on"));
-  $("callSpeakerBtn").addEventListener("click", (e) => e.currentTarget.classList.toggle("on"));
-  $("callSendBtn").addEventListener("click", onFreeText);
-  $("callFreeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") onFreeText(); });
-  $("callVoiceBtn").addEventListener("click", () => { startVoiceCall(); });
-  if ("speechSynthesis" in window) {
-    try { window.speechSynthesis.addEventListener("voiceschanged", renderTtsVoiceOptions); } catch (e) {}
-  }
 
   $("orderBackBtn").addEventListener("click", () => {
     if (journey.orderFromTaobao) { journey.orderFromTaobao = false; openTaobaoApp(); }
@@ -2151,31 +1790,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("aiClearKeyBtn").addEventListener("click", () => {
     try { localStorage.removeItem(AI_KEY); } catch (e) {}
     renderAiSettings();
-  });
-  $("voiceSaveBtn").addEventListener("click", () => {
-    const base = $("rtBaseUrl").value.trim();
-    const model = $("rtModel").value.trim();
-    const key = $("rtKey").value.trim();
-    const voice = $("rtVoice").value;
-    const pref = $("voicePref").value;
-    const tts = $("ttsVoice").value;
-    try {
-      if (base) localStorage.setItem(RT_BASE_KEY, base);
-      if (model) localStorage.setItem(RT_MODEL_KEY, model);
-      if (key) localStorage.setItem(RT_KEY, key);
-      if (voice) localStorage.setItem(RT_VOICE_KEY, voice);
-      if (pref) localStorage.setItem(VOICE_PREF_KEY, pref);
-      if (tts !== undefined) localStorage.setItem(TTS_VOICE_KEY, tts);
-    } catch (e) {}
-    $("rtKey").value = "";
-    renderVoiceSettings();
-    const s = getVoiceSettings();
-    $("voiceStatus2").textContent = "✓ 语音设置已保存。" +
-      (s.hasRtKey ? " 语音模型 Key 已保存 " + maskedKey(s.rtKey) + "（按分钟计费，走你自己的账单）。" : "还没填语音模型 Key，没有它也能用免费的拼装语音。");
-  });
-  $("voiceClearKeyBtn").addEventListener("click", () => {
-    try { localStorage.removeItem(RT_KEY); } catch (e) {}
-    renderVoiceSettings();
   });
   $("encyBtn").addEventListener("click", () => { closeSheet(); renderEncyclopedia(); });
   $("recordsHomeBtn").addEventListener("click", () => { closeSheet(); renderRecords(); });
