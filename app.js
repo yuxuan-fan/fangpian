@@ -39,8 +39,8 @@ function onAll(sel, event, fn) {
   } catch (e) {}
 }
 
-// 锁屏手势：上滑解锁（触屏 + 鼠标拖动都支持，阈值放宽到 30px）；点按也能解锁（兜底）。
-// 之前只有 click 能解锁，拖动没反应，玩家会以为卡住了。
+// 锁屏手势：只认滑动解锁（触屏上滑 + 鼠标拖动，阈值 30px，轻滑就能开）；
+// 第 15 轮起，点按不再解锁。
 function bindLockGestures() {
   const lock = $("screenLock");
   if (!lock) return;
@@ -469,7 +469,7 @@ async function aiBeatLine(goal, userText) {
   } catch (e) { return null; }
 }
 
-// 小场景里的一句骗子台词：AI 开着就让大模型说，代理失败/超时就用剧本原话（AI 的带“✦ AI 生成”标记）
+// 小场景里的一句骗子台词：AI 开着就让大模型说，代理失败/超时就用剧本原话（不再加 AI 标记）
 async function beatScammerLine(scriptText, goal, userText) {
   const s = getAiSettings();
   let aiLine = null;
@@ -682,6 +682,11 @@ function enterPhoneAfterGate() {
 
 // ---------- 第 8 轮：第 1 天剧情小场景（返利到账） ----------
 // 轻量剧本：不用演练会话，只用聊天屏 + 选项；分数只进手机，不进注册。
+// 第 15 轮：重进同一天不重置已有对话（day1ChatOpened + 聊天记录非空时直接返回，
+// 只展示已有对话；只有 restartStory“再打一次”才清掉）。day1RunToken 防止
+// 900ms 内重复进入时旧的开场定时器重发一遍开场白。
+let day1ChatOpened = false;
+let day1RunToken = 0;
 function runDay1Beat(ep) {
   journey.campaignEpisode = ep;
   currentPersona = getPersona("rebate");
@@ -689,11 +694,14 @@ function runDay1Beat(ep) {
   $("chatAvatar").innerHTML = avatarFor("helper", 40);
   $("chatName").textContent = "返利助手";
   $("chatStatus").textContent = "在线";
-  $("chatLog").innerHTML = "";
-  $("choiceBar").innerHTML = "";
   $("screenChat").classList.add("beat-mode");
   showScreen("screenChat");
   updateScore();
+  if (day1ChatOpened && $("chatLog").children.length > 0) return; // 重进同一天：保留已有对话，不清空、不重发
+  day1ChatOpened = true;
+  const day1Token = ++day1RunToken;
+  $("chatLog").innerHTML = "";
+  $("choiceBar").innerHTML = "";
   const finish = (outcome) => {
     const moneyDelta = outcome === "reported" ? 50 : 0;
     recordStoryBeat({ day: 1, title: ep.title, outcome, moneyDelta });
@@ -734,6 +742,7 @@ function runDay1Beat(ep) {
     bar.appendChild(no);
   };
   setTimeout(async () => {
+    if (day1Token !== day1RunToken) return; // 已被新一次进入取代，不重发开场
     if (!story.day1Rewarded) {
       story.day1Rewarded = true;
       saveStory(story);
@@ -1293,14 +1302,12 @@ function addSystemMsg(text) {
   log.scrollTop = log.scrollHeight;
 }
 
-// 骗子消息：气泡 + 标记按钮 + 证据卡片；AI 生成的消息带“✦ AI 生成”标记。
+// 骗子消息：气泡 + 标记按钮 + 证据卡片；AI 生成的消息不再带任何标记（第 15 轮去掉）。
 // 演练中零提示：没有危险标签、没有“模拟”戳、没有 inline 提示。
 function addScammerMsg(text, step, withFlag, aiGenerated) {
   if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; }
   const row = addMsg(text, "scammer");
-  if (aiGenerated) {
-    row.querySelector(".msg-meta").appendChild(el("span", "ai-badge", "✦ AI 生成"));
-  }
+  // aiGenerated 参数保留（调用方和会话记录还在用），但界面上不再加任何 AI 标记。
   if (withFlag === false) return;
   const tools = el("div", "msg-tools");
   const flagBtn = el("button", "flag-btn", "🚩 这条可疑");
@@ -1648,6 +1655,8 @@ function restartStory() {
   applyEp3Variant();
   resetWallet();
   disclosureShown = false;
+  day1ChatOpened = false; // 第 15 轮：“再打一次”才重置第 1 天对话
+  day1RunToken++; // 让挂起的第 1 天开场定时器失效
   document.body.classList.add("gate-mode");
   openGateReg();
 }
@@ -1831,8 +1840,7 @@ function bindAllEvents() {
     else if (app === "bank") openBank();
     else if (app === "settings") openSheet();
   });
-  // 锁屏：点按解锁 + 上滑手势解锁
-  on("screenLock", "click", showHome);
+  // 锁屏：只允许滑动/拖动解锁，点按不解锁（第 15 轮：fan 要真正的滑动解锁）
   try { bindLockGestures(); } catch (e) {}
   on("endingChallengeBtn", "click", shareChallenge);
   onAll(".app-back", "click", showHome);
