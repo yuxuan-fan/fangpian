@@ -132,10 +132,10 @@ function playedPersonaIds() {
   return [...new Set(loadRecords().map((r) => r.personaId))];
 }
 
-// ---------- AI 模式设置（走代理，不用填 Key） ----------
-// 第 12 轮：不再 BYOK。AI 默认走 Cloudflare Worker 代理（engine.js 里的
-// LLM_PROXY_URL），key 由代理在服务器那边加，浏览器里不存、不发任何 key。
-// 开关只存在 localStorage；第 11 轮及之前版本残留的旧 key，由
+// ---------- AI 模式设置（第 13 轮：直连游戏专用 key） ----------
+// 第 13 轮：Worker 代理调上游一直 502，fan 决定游戏直连中转站、用一把游戏
+// 专用的 key（engine.js 里的 GAME_API_KEY）。key 为空时 AI 调用直接失败、
+// 回落剧本台词。开关只存在 localStorage；第 11 轮及之前版本残留的旧 key，由
 // clearLegacyAiKeys() 在启动时删掉。
 const AI_ENABLED_KEY = "fangpian_ai_enabled";
 function clearLegacyAiKeys() {
@@ -167,7 +167,7 @@ function renderAiSettings() {
   $("aiSettings").classList.toggle("hidden", !s.enabled);
   const st = $("aiStatus");
   if (!s.enabled) st.textContent = "AI 模式未开启：现在玩的是剧本模式。";
-  else st.textContent = "✓ AI 模式已开启：AI 由游戏默认 API 提供，无需填写。";
+  else st.textContent = "✓ AI 模式已开启：AI 由游戏专用 API 提供，无需填写。";
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------

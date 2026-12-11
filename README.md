@@ -39,12 +39,13 @@
 
 地狱模式、AI 模式、演练记录在手机里的“设置”抽屉里。演练记录只记你练过什么，不记打卡、不排名。
 
-## AI 模式（走 Cloudflare Worker 代理，不用填 Key）
+## AI 模式（直连游戏专用 key，不用填 Key）
 
 想让骗子真的由大模型驱动、而不是按剧本演？打开手机里的“设置”抽屉，打开“✨ AI 模式”开关就行，不用填任何东西：
 
-- AI 走游戏默认 API：浏览器调 Cloudflare Worker 代理（`LLM_PROXY_URL`，见 engine.js），由代理在服务器那边加上 key 再调上游 oaifree 中转站（模型 `deepseek-v4.1-flash`）。**key 不在浏览器里、不在仓库里**，浏览器发出的请求不带任何 Authorization 头。
-- 代理代码在工作区 `llm-proxy/`（不进游戏仓库、不推 GitHub）；部署见 `llm-proxy/README.md`。⚠ 代理 URL 现在还是占位，部署后要换成真实 Worker URL，换之前 AI 调用全部回落脚本台词。
+- AI 走游戏专用 API：浏览器直连 oaifree 中转站 `https://hub.oaifree.com/v1/chat/completions`（模型 `deepseek-v4-1-flash`，实测 CORS 放开、浏览器可直接调），带游戏专用 key（engine.js 里的 `GAME_API_KEY`，由 `GAME_API_KEY_OBF` 加密存放、运行时解密）。**注意：加密只是混淆，解密方法就在代码里，有心人能抠出来，所以这把 key 必须是只给本游戏用的专用 key，千万别用 opencode-go 那把，额度也别放太多；被刷爆就换一把再推。**
+- 第 12 轮的 Cloudflare Worker 代理已停用：Worker 调上游一直失败（hub.oaifree.com 报 520、hub.wanai.de 稳定报 502，上游疑似挡了 Cloudflare 机房 IP），fan 2026-12-11 决定改直连专用 key。代理代码留在工作区 `llm-proxy/` 作参考，不进游戏仓库。
+- key 为空时 AI 调用直接失败并回落脚本台词，不会发无 key 的请求。
 - AI 只负责生成骗子的话术；红旗、计分、升级、证据、倒计时、反转、主线进度这些游戏机制，仍然由规则引擎控制。AI 输出是结构化 JSON（消息 + 埋的红旗 id + 是否发证据/反转/倒计时），解析失败就自动回退到剧本；连续失败 2 次就关掉本局的 AI 模式并明确提示。
 - 代理失败、网络超时，都会明确提示并自动切回剧本模式，不会静默失败；AI 模式下骗子消息旁会显示“✦ AI 生成”标记。
 - 第 11 轮及之前版本存在浏览器 localStorage 里的旧 key，启动时会自动删掉。
@@ -101,6 +102,7 @@ fangpian/
 - [x] 第 10 轮：AI 导演接入主线故事（故事对局开局发弱点简报，对局内骗子按最弱红旗类别加压，连胜 4+ 全面加压；BYOK 大模型可给一句战术建议）；短视口首页压缩（矮窗口下 App 网格完整可见，滚动仍是兜底）；删掉全部语音（拼装语音 + Realtime 语音模型 + 语音设置，电话改成响铃 → 接听进文字聊天；WebAudio 提示音保留）；文字 LLM 默认仍是 DeepSeek（任务 4 曾计划改成 OpenAI 默认，已暂停：fan 的 key 是中转站，浏览器里直接调不通，等 fan 定了再说）
 - [x] 第 11 轮：两条腿走路——AI 接管骗子台词 + 脚本剧情做骨架。故事对局（第 1–4 天）和挑战对局里，骗子台词由文字 LLM 实时生成：提示词里带人设、剧情节点目标（每集加了 goal，第 3 天分叉两版各一）、玩家上一句回的话、导演记下的弱点；约束不变（不跳出人设、不索要真实个人信息、不透露演练、不讲骗术实操、台词短、像聊天）。LLM 只生成骗子对话台词，选项/金额/钱包/分叉/结局全部由脚本规则驱动；AI 台词带“✦ AI 生成”标记；没 key、key 失效、超时一律回落脚本台词。第 1 天小场景的三句骗子台词也接 AI（aiBeatLine + beatScammerLine）。顺带修掉第 10 轮 directorAiStoryLine 的取值 bug（client.chat 返回字符串，之前按对象取 res.text，AI 战术建议那句永远出不来）；对话历史补全（剧本台词和用户话也记进 session.log，供下次 AI 调用参考）。
 - [x] 第 12 轮：上 Cloudflare Worker 代理，不再 BYOK。游戏不再让玩家贴自己的 key：LLM 请求改走 `LLM_PROXY_URL + "/v1/chat/completions"`（engine.js 常量，模型默认 `deepseek-v4.1-flash`），浏览器不再发 Authorization 头，key 由 Worker 在服务器那边加上再调上游 wanai.de（`https://hub.wanai.de`，oaifree 中转站备用域名；主域名 hub.oaifree.com 走 Cloudflare，Worker 调它会 520，见 `llm-proxy/README.md`）。代理代码在工作区 `llm-proxy/`（worker.js + wrangler.toml + README.md，不进游戏仓库、不推 GitHub），只接受 POST /v1/chat/completions，其它路径 404，CORS 只放行游戏站和本地。设置里删掉 API key、API 地址、模型三项输入（只剩一行“AI 由游戏默认 API 提供，无需填写”），启动时删掉 localStorage 里残留的旧 key。AI 开着就总是尝试走代理，代理失败/超时回落脚本台词。代理已部署上线，游戏里 `LLM_PROXY_URL` 是真实地址 `https://fangpian-llm-proxy.fanyx.workers.dev`。⚠ 截至 2026-12-11 13:05，Worker 从 Cloudflare 机房调 wanai.de 稳定回 502（上游疑似挡了 Cloudflare 机房 IP），AI 对话暂时全部回落脚本台词，游戏本身能正常玩；等代理打通后 AI 会自动恢复，无需改游戏代码。
+- [x] 第 13 轮：直连游戏专用 key，不再走 Worker 代理。Worker 调上游一直失败（oaifree 主域名 520、wanai.de 稳定 502），fan 2026-12-11 决定直接用一把游戏专用 key。engine.js 改为直连 `https://hub.oaifree.com/v1/chat/completions`（实测 CORS 放开、浏览器可直接调，模型 `deepseek-v4-1-flash`），带 `GAME_API_KEY`（由 `GAME_API_KEY_OBF` 加密存放、运行时解密；fan 的专用 key 已填入并实测通过，oaifree 返回 200）；key 解密失败或为空时调用直接失败并回落剧本台词。模型是 `deepseek-v4-1-flash`（这把 key 绑的 MR免费渠道给的模型名，注意不是带点的 `deepseek-v4.1-flash`，带点的会 422）。⚠ 加密只是混淆，key 仍可被抠出，必须是只给本游戏用的 key，别用 opencode-go 那把，额度别放太多。Worker 代理代码留在工作区 `llm-proxy/` 作参考，不再使用。
 - [x] PPT 计划书正式版（docs/防骗演练场-计划书.pptx，13 页，按大纲制作；文件名和内容仍是旧名字“防骗演练场”，待用新名字“呃唔到我”重建）
 - [ ] 演示视频（按拍摄清单录制）
 - [ ] 报名与提交（2027-01-03 截止；报名、填表、提交由 fan 本人确认后进行）

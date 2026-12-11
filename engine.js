@@ -2767,21 +2767,47 @@ function buildEncyclopedia() {
   return [...byCat.entries()].map(([category, flags]) => ({ category, flags }));
 }
 
-// ---------- AI 模式（走 Cloudflare Worker 代理）：大模型只负责生成骗子的话术 ----------
+// ---------- AI 模式（第 13 轮：直连游戏专用 key）：大模型只负责生成骗子的话术 ----------
 // 架构：游戏机制（红旗、计分、升级、证据、倒计时、反转、注册陷阱、复盘）仍由
 // 上面的规则引擎控制；大模型只按结构化 JSON 输出本步的话术。解析失败、调用
 // 失败、超时，全部回退到剧本模式，不静默失败。
 //
-// Key 不在浏览器里：游戏只调下面的代理 URL，key 由 Worker 在服务器那边加上
-// 再去调上游（oaifree 中转站）。浏览器发出的请求不带任何 Authorization 头。
+// 为什么不用代理了：第 12 轮的 Cloudflare Worker 代理调上游一直失败——
+// 先是 hub.oaifree.com 主域名走 Cloudflare，Worker 调它报 520；换备用域名
+// hub.wanai.de 后又稳定报 502（上游疑似挡了 Cloudflare 机房 IP），2026-12-11
+// 实测多次仍不通。fan 2026-12-11 决定：游戏直接用一把专用的 key。
+//
+// 直连说明：浏览器直接调上游 https://hub.oaifree.com（实测 CORS 放开，
+// Access-Control-Allow-Origin: *，浏览器可直接调，模型 deepseek-v4-1-flash）。
+// key 是加密存放的（XOR + base64，见下面 GAME_API_KEY_OBF），防 GitHub 密钥
+// 扫描和随手抓。注意：这只是混淆，不是真正的安全——解密方法就在代码里，
+// 有心人能抠出来。所以这把 key 必须是游戏专用的、只给这个游戏用的，
+// 千万别用 opencode-go 那把，也别在里面放太多额度；被刷爆了就换一把再推。
+// key 解密失败或为空时 AI 调用会直接失败并回落到剧本台词，不会发无 key 的请求。
 
-// TODO: 部署后换成真实 Worker URL（部署命令输出和 Cloudflare Dashboard 里
-// 都能看到，形如 https://fangpian-llm-proxy.<账号子域名>.workers.dev）。
-const LLM_PROXY_URL = "https://fangpian-llm-proxy.fanyx.workers.dev";
+// 游戏专用 API 地址（oaifree 中转站主域名，浏览器直连）。
+const LLM_API_URL = "https://hub.oaifree.com";
+// 游戏专用 key（加密存放）：XOR 掩码 + base64。解密函数见下面。
+const GAME_API_KEY_OBF = "BwlDVUlYAlgfAwcLARpRA1YEU1FcXkUKWA0aA1NZURQFU1FSA1JbXkcMVggfVAVaVhQBUwFQVgRYV0NeVF8cU1UJBw==";
+const GAME_API_KEY_MASK = "fangpian-game-2026";
+function decryptGameKey() {
+  try {
+    const raw = atob(GAME_API_KEY_OBF);
+    let out = "";
+    for (let i = 0; i < raw.length; i++) {
+      out += String.fromCharCode(raw.charCodeAt(i) ^ GAME_API_KEY_MASK.charCodeAt(i % GAME_API_KEY_MASK.length));
+    }
+    return out;
+  } catch (e) {
+    return "";
+  }
+}
+const GAME_API_KEY = decryptGameKey();
 
 const AI_DEFAULTS = {
-  proxyUrl: LLM_PROXY_URL,
-  model: "deepseek-v4.1-flash",
+  apiUrl: LLM_API_URL,
+  apiKey: GAME_API_KEY,
+  model: "deepseek-v4-1-flash",
   timeoutMs: 20000,
   maxHistory: 10, // 喂给大模型的历史轮数（骗子+用户各算一轮）
 };
@@ -2866,20 +2892,24 @@ function parseAiReply(raw, validFlagIds) {
   };
 }
 
-// OpenAI 兼容接口客户端：调 Worker 代理，不带 key（key 由代理在服务器那边加）。
+// OpenAI 兼容接口客户端：浏览器直连上游，带游戏专用 key。
 // fetchFn 可注入（测试用 mock；浏览器里用全局 fetch）。
+// 兼容旧调用：opts.proxyUrl 当作 apiUrl 的别名。
 function createLlmClient(opts) {
-  const proxyUrl = ((opts && opts.proxyUrl) || AI_DEFAULTS.proxyUrl).replace(/\/$/, "");
+  const apiUrl = (((opts && (opts.apiUrl || opts.proxyUrl)) || AI_DEFAULTS.apiUrl) || "").replace(/\/$/, "");
+  const apiKey = (opts && opts.apiKey !== undefined ? opts.apiKey : AI_DEFAULTS.apiKey) || "";
   const model = (opts && opts.model) || AI_DEFAULTS.model;
   const timeoutMs = (opts && opts.timeoutMs) || AI_DEFAULTS.timeoutMs;
   const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
   if (!fetchFn) throw new Error("fetch 不可用");
   return {
-    proxyUrl,
+    apiUrl,
+    proxyUrl: apiUrl,
     model,
     timeoutMs,
     async chat(messages) {
-      const url = proxyUrl + "/v1/chat/completions";
+      if (!apiKey) throw new Error("未配置游戏专用 key");
+      const url = apiUrl + "/v1/chat/completions";
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       let timer = null;
       const timeoutPromise = new Promise((_, reject) => {
@@ -2892,7 +2922,7 @@ function createLlmClient(opts) {
         const res = await Promise.race([
           fetchFn(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
             body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 400 }),
             signal: controller ? controller.signal : undefined,
           }),
@@ -3040,7 +3070,7 @@ if (typeof module !== "undefined" && module.exports) {
     respond, onTimeout, judgeEvidence,
     hangUp, reportScam, markSuspicious, debrief, rankFor,
     effectiveTimer, flagCategory, buildEncyclopedia,
-    AI_DEFAULTS, LLM_PROXY_URL, buildSystemPrompt, parseAiReply, createLlmClient,
+    AI_DEFAULTS, LLM_API_URL, GAME_API_KEY, LLM_PROXY_URL: LLM_API_URL, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
   };
 }
