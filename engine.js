@@ -2767,14 +2767,21 @@ function buildEncyclopedia() {
   return [...byCat.entries()].map(([category, flags]) => ({ category, flags }));
 }
 
-// ---------- AI 模式（BYOK，自带 Key）：大模型只负责生成骗子的话术 ----------
+// ---------- AI 模式（走 Cloudflare Worker 代理）：大模型只负责生成骗子的话术 ----------
 // 架构：游戏机制（红旗、计分、升级、证据、倒计时、反转、注册陷阱、复盘）仍由
 // 上面的规则引擎控制；大模型只按结构化 JSON 输出本步的话术。解析失败、调用
 // 失败、超时，全部回退到剧本模式，不静默失败。
+//
+// Key 不在浏览器里：游戏只调下面的代理 URL，key 由 Worker 在服务器那边加上
+// 再去调上游（oaifree 中转站）。浏览器发出的请求不带任何 Authorization 头。
+
+// TODO: 部署后换成真实 Worker URL（部署命令输出和 Cloudflare Dashboard 里
+// 都能看到，形如 https://fangpian-llm-proxy.<账号子域名>.workers.dev）。
+const LLM_PROXY_URL = "https://fangpian-llm-proxy.fanyx.workers.dev";
 
 const AI_DEFAULTS = {
-  baseUrl: "https://api.deepseek.com/v1",
-  model: "deepseek-chat",
+  proxyUrl: LLM_PROXY_URL,
+  model: "deepseek-v4.1-flash",
   timeoutMs: 20000,
   maxHistory: 10, // 喂给大模型的历史轮数（骗子+用户各算一轮）
 };
@@ -2859,22 +2866,20 @@ function parseAiReply(raw, validFlagIds) {
   };
 }
 
-// OpenAI 兼容接口客户端：fetchFn 可注入（测试用 mock；浏览器里用全局 fetch）。
-// Key 只由调用方持有，这里不存储、不打印、不外泄到 baseUrl 以外的任何地方。
+// OpenAI 兼容接口客户端：调 Worker 代理，不带 key（key 由代理在服务器那边加）。
+// fetchFn 可注入（测试用 mock；浏览器里用全局 fetch）。
 function createLlmClient(opts) {
-  const baseUrl = ((opts && opts.baseUrl) || AI_DEFAULTS.baseUrl).replace(/\/$/, "");
-  const apiKey = opts && opts.apiKey;
+  const proxyUrl = ((opts && opts.proxyUrl) || AI_DEFAULTS.proxyUrl).replace(/\/$/, "");
   const model = (opts && opts.model) || AI_DEFAULTS.model;
   const timeoutMs = (opts && opts.timeoutMs) || AI_DEFAULTS.timeoutMs;
   const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
   if (!fetchFn) throw new Error("fetch 不可用");
-  if (!apiKey) throw new Error("缺少 API Key");
   return {
-    baseUrl,
+    proxyUrl,
     model,
     timeoutMs,
     async chat(messages) {
-      const url = baseUrl + "/chat/completions";
+      const url = proxyUrl + "/v1/chat/completions";
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       let timer = null;
       const timeoutPromise = new Promise((_, reject) => {
@@ -2887,7 +2892,7 @@ function createLlmClient(opts) {
         const res = await Promise.race([
           fetchFn(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 400 }),
             signal: controller ? controller.signal : undefined,
           }),
@@ -3035,7 +3040,7 @@ if (typeof module !== "undefined" && module.exports) {
     respond, onTimeout, judgeEvidence,
     hangUp, reportScam, markSuspicious, debrief, rankFor,
     effectiveTimer, flagCategory, buildEncyclopedia,
-    AI_DEFAULTS, buildSystemPrompt, parseAiReply, createLlmClient,
+    AI_DEFAULTS, LLM_PROXY_URL, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
   };
 }

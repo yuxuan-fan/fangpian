@@ -132,51 +132,42 @@ function playedPersonaIds() {
   return [...new Set(loadRecords().map((r) => r.personaId))];
 }
 
-// ---------- AI 模式设置（BYOK）：Key 只存在浏览器 localStorage ----------
-const AI_KEY = "fangpian_ai_key";
-const AI_BASE_KEY = "fangpian_ai_base";
-const AI_MODEL_KEY = "fangpian_ai_model";
+// ---------- AI 模式设置（走代理，不用填 Key） ----------
+// 第 12 轮：不再 BYOK。AI 默认走 Cloudflare Worker 代理（engine.js 里的
+// LLM_PROXY_URL），key 由代理在服务器那边加，浏览器里不存、不发任何 key。
+// 开关只存在 localStorage；第 11 轮及之前版本残留的旧 key，由
+// clearLegacyAiKeys() 在启动时删掉。
 const AI_ENABLED_KEY = "fangpian_ai_enabled";
-function getAiSettings() {
-  let key = "", baseUrl = "", model = "", enabled = false;
+function clearLegacyAiKeys() {
   try {
-    key = localStorage.getItem(AI_KEY) || "";
-    baseUrl = localStorage.getItem(AI_BASE_KEY) || "";
-    model = localStorage.getItem(AI_MODEL_KEY) || "";
+    localStorage.removeItem("fangpian_ai_key");
+    localStorage.removeItem("fangpian_ai_base");
+    localStorage.removeItem("fangpian_ai_model");
+  } catch (e) {}
+}
+function getAiSettings() {
+  let enabled = false;
+  try {
     enabled = localStorage.getItem(AI_ENABLED_KEY) === "1";
   } catch (e) {}
-  return {
-    enabled,
-    baseUrl: baseUrl || AI_DEFAULTS.baseUrl,
-    model: model || AI_DEFAULTS.model,
-    apiKey: key,
-    hasKey: key.length > 0,
-  };
+  return { enabled };
 }
 function buildAiSessionOpts() {
   const s = getAiSettings();
-  if (!s.enabled || !s.hasKey) return null;
+  if (!s.enabled) return null;
   try {
-    return { enabled: true, client: createLlmClient({ baseUrl: s.baseUrl, apiKey: s.apiKey, model: s.model }) };
+    return { enabled: true, client: createLlmClient({}) };
   } catch (e) {
     return null;
   }
-}
-function maskedKey(key) {
-  return key.length <= 4 ? "****" : "····" + key.slice(-4);
 }
 function renderAiSettings() {
   const s = getAiSettings();
   $("aiToggle").checked = s.enabled;
   $("aiSettings").classList.toggle("hidden", !s.enabled);
-  if (!$("aiBaseUrl").value) $("aiBaseUrl").value = s.baseUrl;
-  if (!$("aiModel").value) $("aiModel").value = s.model;
-  $("aiKey").value = "";
-  $("aiKey").placeholder = s.hasKey ? "已保存 " + maskedKey(s.apiKey) + "（留空不改）" : "粘贴你的 Key";
   const st = $("aiStatus");
   if (!s.enabled) st.textContent = "AI 模式未开启：现在玩的是剧本模式。";
-  else if (!s.hasKey) st.textContent = "⚠ AI 模式已开启，但还没填 Key——填了 Key 才能让 AI 骗你。";
-  else st.textContent = "✓ AI 模式已开启，Key 已保存 " + maskedKey(s.apiKey) + "。Key 只存在你的浏览器里。";
+  else st.textContent = "✓ AI 模式已开启：AI 由游戏默认 API 提供，无需填写。";
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
@@ -395,12 +386,12 @@ function directorPressureText(session, step, text) {
   const p = directorPressureFor(session, step);
   return p ? text + " " + p : text;
 }
-// AI 导演（BYOK 文字大模型）：给固定人设的故事对局来一句战术建议；失败就返回 null（调用方只用规则版简报）
+// AI 导演（走代理的文字大模型）：给固定人设的故事对局来一句战术建议；失败就返回 null（调用方只用规则版简报）
 async function directorAiStoryLine(pick, persona) {
   const s = getAiSettings();
-  if (!s.enabled || !s.hasKey) return null;
+  if (!s.enabled) return null;
   try {
-    const client = createLlmClient({ baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey, timeoutMs: 8000 });
+    const client = createLlmClient({ timeoutMs: 8000 });
     const weak = pick.weak ? ("玩家最弱的红旗类别是「" + pick.weak.cat + "」，漏了 " + pick.weak.missed + " 次") : "玩家还没有明显的弱点";
     const text = await client.chat([
       { role: "system", content: "你是防骗演练的 AI 导演。你只负责给玩家一句战术建议，不生成诈骗实操细节，不索要真实个人信息。只回 JSON：{\"line\": \"一句中文建议，不超过 30 字\"}。" },
@@ -415,13 +406,13 @@ async function directorAiStoryLine(pick, persona) {
   } catch (e) { return null; }
 }
 
-// 第 11 轮：第 1 天小场景的 AI 台词——返利助手由大模型驱动；没 key/失败/超时都返回 null（调用方用剧本台词）
+// 第 11 轮：第 1 天小场景的 AI 台词——返利助手由大模型驱动；代理失败/超时都返回 null（调用方用剧本台词）
 async function aiBeatLine(goal, userText) {
   const s = getAiSettings();
-  if (!s.enabled || !s.hasKey) return null;
+  if (!s.enabled) return null;
   const weak = weakestCategory();
   try {
-    const client = createLlmClient({ baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey, timeoutMs: 8000 });
+    const client = createLlmClient({ timeoutMs: 8000 });
     const sys = "你正在参与一场防骗教育模拟演练。你扮演“返利助手”（刷单返利骗子：" + (currentPersona ? currentPersona.desc : "") + "），在聊天软件里和用户对话。你的目标是：" + goal
       + "。约束：不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）；不能教任何骗术实操细节；不能跳出角色，不能说自己是 AI、是语言模型、是在演练；只能用中文回复，像聊天软件里的消息一样口语、简短，1–2 句，60 字以内。"
       + (weak ? "导演观察：玩家最近在「" + weak.cat + "」上漏了 " + weak.missed + " 次——多从这个方向下手，但别露骨。" : "")
@@ -435,11 +426,11 @@ async function aiBeatLine(goal, userText) {
   } catch (e) { return null; }
 }
 
-// 小场景里的一句骗子台词：AI 开着就让大模型说，没 key/失败/超时就用剧本原话（AI 的带“✦ AI 生成”标记）
+// 小场景里的一句骗子台词：AI 开着就让大模型说，代理失败/超时就用剧本原话（AI 的带“✦ AI 生成”标记）
 async function beatScammerLine(scriptText, goal, userText) {
   const s = getAiSettings();
   let aiLine = null;
-  if (s.enabled && s.hasKey) {
+  if (s.enabled) {
     showTyping();
     try { aiLine = await aiBeatLine(goal, userText); } finally { hideTyping(); }
   }
@@ -1186,10 +1177,6 @@ async function startDrillSession(personaId) {
       renderStepMessage(currentStep(session));
     }
   } else {
-    const s = getAiSettings();
-    if (s.enabled && !s.hasKey) {
-      addSystemMsg("AI 模式已开启但未填 Key，本次演练使用剧本模式。");
-    }
     renderStepMessage(currentStep(session));
   }
   showScreen("screenChat");
@@ -1736,6 +1723,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("gateLogo").innerHTML = SHIELD_SVG;
   tickClock();
   setInterval(tickClock, 30000);
+  clearLegacyAiKeys();
   renderAiSettings();
   applyEp3Variant();
 
@@ -1817,25 +1805,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("hellToggle").addEventListener("change", (e) => { hellMode = e.target.checked; });
   $("aiToggle").addEventListener("change", (e) => {
     try { localStorage.setItem(AI_ENABLED_KEY, e.target.checked ? "1" : "0"); } catch (err) {}
-    renderAiSettings();
-  });
-  $("aiSaveBtn").addEventListener("click", () => {
-    const base = $("aiBaseUrl").value.trim();
-    const model = $("aiModel").value.trim();
-    const key = $("aiKey").value.trim();
-    try {
-      if (base) localStorage.setItem(AI_BASE_KEY, base);
-      if (model) localStorage.setItem(AI_MODEL_KEY, model);
-      if (key) localStorage.setItem(AI_KEY, key);
-    } catch (e) {}
-    $("aiKey").value = "";
-    renderAiSettings();
-    const s = getAiSettings();
-    $("aiStatus").textContent = "✓ 设置已保存。" +
-      (s.hasKey ? " Key 已保存 " + maskedKey(s.apiKey) + "，下次演练就是 AI 在骗你了。" : "还没填 Key，填了才能让 AI 骗你。");
-  });
-  $("aiClearKeyBtn").addEventListener("click", () => {
-    try { localStorage.removeItem(AI_KEY); } catch (e) {}
     renderAiSettings();
   });
   $("encyBtn").addEventListener("click", () => { closeSheet(); renderEncyclopedia(); });
