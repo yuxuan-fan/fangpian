@@ -1,6 +1,7 @@
 // 呃唔到我 —— 手机模拟器前端（依赖 engine.js 的全局 PERSONAS / 函数）
 // 形态：开场先是手机之外的假注册（6 步），弹窗点破后进手机模拟器；
-// 手机内是一次完整的受骗经历（四天故事），主线任务是“反过来，让骗子栽了”；
+// 手机内是一次完整的受骗经历，节拍一条接一条串成连续流程，
+// 主线任务是“反过来，让骗子栽了”；
 // 注册不要分数、不要复盘，弹窗两行就是全部点破；故事结束只有一个简单结局画面。
 
 let session = null;          // 当前演练（第 2 段）的会话
@@ -214,7 +215,7 @@ function renderAiSettings() {
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
-const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCampaign", "screenCall", "screenOrder", "screenChat", "screenEnding", "screenEncy", "screenRecords"];
+const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCall", "screenOrder", "screenChat", "screenEnding", "screenEncy", "screenRecords"];
 function showScreen(id) {
   SCREENS.forEach((s) => $(s).classList.toggle("hidden", s !== id));
   const sc = $(id);
@@ -240,8 +241,9 @@ function tickClock() {
 
 // ---------- 旅程状态 ----------
 const journey = {
-  campaignEpisode: null, // 正在打的战役集
-  campaignPrelude: null, // 战役开场白（团伙记得你）
+  campaignEpisode: null, // 正在走的剧情节拍（沿用旧存档的 episode 命名）
+  campaignPrelude: null, // 节拍开场白（团伙记得你）
+  flowQuestHint: null, // 当前节拍的主线提示，进聊天时以系统消息出现
   orderFromTaobao: false, // 订单页从淘宝 App 进来（返回时回淘宝，否则回桌面）
 };
 
@@ -280,35 +282,39 @@ function lifeImpact(balance) {
   return null;
 }
 
-// ---------- 第 8 轮：四天故事 ----------
+// ---------- 第 18 轮：一条连续流程 ----------
 // 一部手机，一次完整的受骗经历：注册（开场下马威，在手机之外）→
-// 第 1 天返利到账 → 第 2 天任务群 → 第 3 天投资群/客服退款（识破多了骗子换招）→
-// 第 4 天冒充公检法收网 → 发现与善后。每一幕都对应真实案例，见复盘。
+// 返利到账 → 任务群 → 投资群/客服退款（识破多了骗子换招）→
+// 冒充公检法收网 → 结局。节拍一条接一条往下走，不再按天分段，
+// 也不再有节拍之间的开场屏；玩家回桌面后，靠任务卡/通知回到当前节拍。
+// 存档键和 episode id 沿用旧版，老进度可以直接续上。
 const CAMPAIGN_KEY = "fangpian_campaign_v1";
 const CAMPAIGN_EPISODES = [
-  { id: "ep1", day: 1, title: "返利到账", type: "beat",
-    intro: "注册完了，返利助手发来消息：注册奖励 ¥198 已到账。想赚更多？明天进任务群。",
-    introWary: "注册完了，返利助手发来消息：注册奖励 ¥198 已到账。想赚更多？明天进任务群。",
+  { id: "ep1", stage: 1, title: "返利到账", type: "beat",
+    noticeTitle: "返利助手", noticeBody: "注册奖励 ¥198 已到账，查一下银行 App。",
     prelude: "注册奖励 ¥198 已到账，查一下银行 App。",
     preludeWary: "注册奖励 ¥198 已到账，查一下银行 App。",
     note: "广西陈女士刷单返利案：第一单垫 500 返 198。",
-    goal: "让玩家相信返利是真的，答应明天进任务群做第一单。",
+    goal: "让玩家相信返利是真的，答应马上进任务群做第一单。",
     questHint: "主线：先看看他葫芦里卖的什么药——别急着给钱，看到破绽就记下来。" },
-  { id: "ep2", day: 2, title: "任务群", personaId: "rebate", flow: "refund",
-    intro: "第二天，你被拉进了一个返利任务群。群里天天有人晒提现截图，第一单垫 500 返 198，越往后金额越大。",
-    introWary: "团伙的备注里写着：这人注册时挺警觉。这次换个任务群，用‘连做三单’试试他。",
+  { id: "ep2", stage: 2, title: "任务群", personaId: "rebate", flow: "refund",
+    noticeTitle: "任务群", noticeBody: "返利助手把你拉进了一个任务群，群里正在晒提现截图。",
+    transition: "返利助手把你拉进了一个任务群，群里天天有人晒提现截图，第一单垫 500 返 198。",
+    continueLabel: "进任务群 →",
     prelude: "进群了？先做第一单：垫 500，返 198，做完马上到账。",
     preludeWary: "哎哟，又是你啊。这次任务群里给你留了个名额，先做第一单。",
     note: "广西陈女士案：垫 932、4598，又被要求垫 30,000；邵某案：5 单小额后认购组合单 11 万。",
     goal: "让玩家进任务群，先做第一单：垫 500 返 198，之后金额越做越大。",
     questHint: "主线：拖住他——多问两句，他露的马脚越多，证据就越多。" },
-  { id: "ep3", day: 3, title: "投资群", personaId: "invest", flow: "refund",
-    intro: "第三天，‘张老师’把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
-    introWary: "团伙换了打法：这次不加好友，直接冒充淘宝客服。短信、订单页、客服话术，全套都是假的。",
+  { id: "ep3", stage: 3, title: "投资群", personaId: "invest", flow: "refund",
     prelude: "欢迎进群！今晚八点我直播讲课，VIP 班只剩最后 3 个名额，跟着我操作，稳赚不赔。",
     preludeWary: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
-    introInvest: "第三天，‘张老师’把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
-    introRefund: "第三天，一条短信说你的淘宝订单退款被拒绝了。‘客服’主动找上门，帮你重新提交退款——你前两天越警觉，他们换招越快。",
+    noticeTitleInvest: "张老师", noticeBodyInvest: "你被拉进了一个 VIP 内幕班群，群里都在晒收益。",
+    transitionInvest: "任务群刚散，‘张老师’又把你拉进了一个 VIP 内幕班群，群里几十个人天天晒收益，都在等你跟投。",
+    continueLabelInvest: "查看新消息 →",
+    noticeTitleRefund: "淘宝客服", noticeBodyRefund: "您的退款申请被拒绝了，需要重新提交。",
+    transitionRefund: "紧接着，一条淘宝退款消息找上门：订单退款被拒绝，‘客服’主动联系你，帮你重新提交——你前面越警觉，他们换招越快。",
+    continueLabelRefund: "查看退款订单 →",
     preludeInvest: "欢迎进群！今晚八点我直播讲课，VIP 班只剩最后 3 个名额，跟着我操作，稳赚不赔。",
     preludeRefund: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
     noteInvest: "于某投资群案：小额提现后累计投入 347 万；李先生案：损失 82 万。",
@@ -317,24 +323,29 @@ const CAMPAIGN_EPISODES = [
     goalRefund: "冒充淘宝客服，让玩家相信退款被拒是系统问题，按你的指引一步步操作。",
     questHintInvest: "主线：套他的话——群里的‘学员’全是托，截图全是 P 的，把证据收集起来。",
     questHintRefund: "主线：他越急，你越要慢——拖住他，套出他的底细。" },
-  { id: "ep4", day: 4, title: "冒充公检法", personaId: "police", flow: "phone",
-    intro: "最后一天，一个‘010’开头的电话打进来：你的银行卡涉嫌洗钱案，要求把钱转到‘安全账户’，全程保密。",
-    introWary: "团伙最后的杀招：冒充公检法。他们知道你前几次没上当，这次直接上最狠的恐吓话术。",
+  { id: "ep4", stage: 4, title: "冒充公检法", personaId: "police", flow: "phone",
+    noticeTitle: "未知来电", noticeBody: "010-****110 正在呼叫你。",
+    transition: "还没喘口气，一个‘010’开头的电话打了进来：你的银行卡涉嫌洗钱案，要求把钱转到‘安全账户’，全程保密。",
+    continueLabel: "查看来电 →",
     prelude: "这里是市公安局经侦支队。你的银行卡涉嫌一起洗钱案，现在需要你配合调查，把资金转到安全账户。",
     preludeWary: "你好，我们是市公安局。前几次你运气好，这次你的案子已经立案了，马上把钱转到安全账户，否则后果自负。",
     note: "沈阳曲芸冒充公检法案：分 4 笔约 86 万元；杨某案：5 万元。",
     goal: "冒充公检法，让玩家相信自己涉嫌洗钱，把钱转到所谓的安全账户。",
     questHint: "主线：最后一步——把他举报了，让他栽了。" },
 ];
-// 第 3 天的变体：识破多了（团伙备注“暴露”），骗子换招走客服退款；否则走投资群。
+// 分叉节拍的变体：识破多了（团伙备注“暴露”），骗子换招走客服退款；否则走投资群。
 function applyEp3Variant() {
   const ep = CAMPAIGN_EPISODES[2];
-  if (story.day3Variant === "refund") {
+  if (story.branchVariant === "refund") {
     ep.title = "冒充客服"; ep.personaId = "refund"; ep.flow = "refund";
-    ep.intro = ep.introRefund; ep.prelude = ep.preludeRefund; ep.note = ep.noteRefund; ep.questHint = ep.questHintRefund; ep.goal = ep.goalRefund;
+    ep.noticeTitle = ep.noticeTitleRefund; ep.noticeBody = ep.noticeBodyRefund;
+    ep.transition = ep.transitionRefund; ep.continueLabel = ep.continueLabelRefund;
+    ep.prelude = ep.preludeRefund; ep.note = ep.noteRefund; ep.questHint = ep.questHintRefund; ep.goal = ep.goalRefund;
   } else {
     ep.title = "投资群"; ep.personaId = "invest"; ep.flow = "refund";
-    ep.intro = ep.introInvest; ep.prelude = ep.preludeInvest; ep.note = ep.noteInvest; ep.questHint = ep.questHintInvest; ep.goal = ep.goalInvest;
+    ep.noticeTitle = ep.noticeTitleInvest; ep.noticeBody = ep.noticeBodyInvest;
+    ep.transition = ep.transitionInvest; ep.continueLabel = ep.continueLabelInvest;
+    ep.prelude = ep.preludeInvest; ep.note = ep.noteInvest; ep.questHint = ep.questHintInvest; ep.goal = ep.goalInvest;
   }
 }
 function loadCampaign() {
@@ -461,7 +472,7 @@ async function directorAiStoryLine(pick, persona) {
   } catch (e) { return null; }
 }
 
-// 第 11 轮：第 1 天小场景的 AI 台词——返利助手由大模型驱动；代理失败/超时都返回 null（调用方用剧本台词）
+// 第 11 轮：开场小场景的 AI 台词——返利助手由大模型驱动；代理失败/超时都返回 null（调用方用剧本台词）
 async function aiBeatLine(goal, userText) {
   const s = getAiSettings();
   if (!s.enabled) return null;
@@ -535,14 +546,14 @@ function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(patte
 // ---------- 阶段 A：手机通知 ----------
 let notifications = [];
 let notifSeq = 0;
-function pushNotification(n) {
+function pushNotification(n, opts) {
   if (n.id && notifications.some((x) => x.id === n.id)) return; // 同 id 只推一次
   notifications.unshift(Object.assign({ id: n.id || ("n" + (++notifSeq)), time: nowTime(), read: false }, n));
   notifications = notifications.slice(0, 6);
   renderHomeNotifications();
   renderHomeBadges();
-  playSmsDing();
-  vibrate(50);
+  // 刷新后重建的通知不要响铃/震动：页面还没被点过，浏览器会拦 vibrate 并报错。
+  if (!(opts && opts.silent)) { playSmsDing(); vibrate(50); }
 }
 function markNotifRead(id) {
   const n = notifications.find((x) => x.id === id);
@@ -562,8 +573,8 @@ const STORY_KEY = "fangpian_story_v1";
 function freshStory() {
   return {
     gateDone: false, gateOutcome: null, gateStep: 0, gateFilled: [],
-    day3Variant: "invest", day1Rewarded: false,
-    beats: [], // {day, title, outcome, moneyDelta}：故事账，结局屏算总账用
+    branchVariant: "invest", introRewarded: false,
+    beats: [], // {stage, title, outcome, moneyDelta}：故事账，结局屏算总账用
     lostTotal: 0, gainedTotal: 0, refusedPay: 0,
     quest: { flaws: 0, evidence: 0, stalled: 0, reports: 0 }, // 主线“反过来，让骗子栽了”的进度
   };
@@ -571,13 +582,106 @@ function freshStory() {
 function loadStory() {
   try {
     const raw = localStorage.getItem(STORY_KEY);
-    if (raw) { const s = JSON.parse(raw); if (s && Array.isArray(s.beats)) return Object.assign(freshStory(), s); }
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.beats)) {
+        const s = Object.assign(freshStory(), parsed);
+        // 第 18 轮字段改名迁移：旧存档的 day3Variant / day1Rewarded / beats[].day 直接续上。
+        if (parsed.day3Variant && !parsed.branchVariant) s.branchVariant = parsed.day3Variant;
+        if (parsed.day1Rewarded && !parsed.introRewarded) s.introRewarded = true;
+        s.beats = parsed.beats.map((b) => {
+          const beat = Object.assign({}, b, { stage: b.stage || b.day });
+          delete beat.day;
+          return beat;
+        });
+        delete s.day3Variant;
+        delete s.day1Rewarded;
+        return s;
+      }
+    }
   } catch (e) {}
   return freshStory();
 }
 function saveStory(s) { try { localStorage.setItem(STORY_KEY, JSON.stringify(s)); } catch (e) {} }
 let story = loadStory();
 let disclosureShown = false; // 声明弹窗每轮故事只出现一次
+
+// ---------- 第 18 轮：连续流程的衔接与续玩 ----------
+// 当前节拍由 campaign.episodeIndex 决定（旧存档字段，沿用）。节拍结束时
+// 直接排下一拍：先在当前聊天里给一句衔接 + 一个继续按钮，停留几秒自动进
+// 下一拍；玩家点返回回桌面则取消自动进入，靠任务卡/通知/桌面横幅回来。
+// 刷新后通知不在内存里，ensureFlowNotification 按当前节拍重建一张。
+let flowTransitionTimer = null;
+let flowTransitionToken = 0;
+function currentFlowEpisode() {
+  applyEp3Variant();
+  return CAMPAIGN_EPISODES[campaign.episodeIndex] || null;
+}
+function flowDone() {
+  return campaign.episodeIndex >= CAMPAIGN_EPISODES.length;
+}
+function ensureFlowNotification(opts) {
+  if (!story.gateDone) return;
+  const ep = currentFlowEpisode();
+  const currentId = ep ? "flow-" + ep.id : null;
+  notifications = notifications.filter((n) => !String(n.id).startsWith("flow-") || n.id === currentId);
+  if (!ep) { renderHomeNotifications(); renderHomeBadges(); return; }
+  pushNotification({
+    id: currentId, app: ep.flow === "phone" ? "phone" : "wechat",
+    appIcon: ep.flow === "phone" ? "📞" : "💬", contactId: ep.id === "ep1" ? "helper" : null,
+    title: ep.noticeTitle || ep.title, body: ep.noticeBody || "团伙又找上门了。",
+    action: () => resumeFlow(),
+  }, opts);
+}
+function cancelFlowTransition() {
+  flowTransitionToken++;
+  if (flowTransitionTimer) { clearTimeout(flowTransitionTimer); flowTransitionTimer = null; }
+}
+function queueFlowTransition(nextEp, message) {
+  if (!nextEp) return;
+  ensureFlowNotification();
+  if (message) addSystemMsg(message);
+  const bar = $("choiceBar");
+  bar.innerHTML = "";
+  const token = ++flowTransitionToken;
+  const go = () => {
+    if (token !== flowTransitionToken) return;
+    flowTransitionToken++;
+    if (flowTransitionTimer) { clearTimeout(flowTransitionTimer); flowTransitionTimer = null; }
+    startFlowStage(nextEp);
+  };
+  const b = el("button", "choice neutral", nextEp.continueLabel || "继续 →");
+  b.addEventListener("click", go);
+  bar.appendChild(b);
+  if (flowTransitionTimer) clearTimeout(flowTransitionTimer);
+  flowTransitionTimer = setTimeout(() => {
+    // 还停在聊天里才自动接上；已经回桌面/去别的 App，就等玩家点通知或任务卡回来。
+    if (token === flowTransitionToken && !$("screenChat").classList.contains("hidden")) go();
+  }, 3000);
+}
+function prepareFlowStage(ep) {
+  journey.campaignEpisode = ep;
+  applyEp3Variant();
+  const snap = ep.personaId ? loadDrillSnapshot() : null;
+  const hasSnap = !!(snap && snap.personaId === ep.personaId && snap.episodeId === ep.id);
+  journey.campaignPrelude = hasSnap ? null : (campaign.memory.exposed ? ep.preludeWary : ep.prelude);
+  journey.flowQuestHint = hasSnap ? null : (ep.questHint || null);
+  return hasSnap;
+}
+function startFlowStage(ep) {
+  if (!ep) { showHome(); return; }
+  cancelFlowTransition();
+  campaign.started = true;
+  saveCampaign(campaign);
+  const hasSnap = prepareFlowStage(ep);
+  if (ep.type === "beat") { runIntroBeat(ep); return; }
+  if (hasSnap) { startDrillSession(ep.personaId); return; }
+  startEpisodeDrill(ep);
+}
+function resumeFlow() {
+  if (flowDone()) { showHome(); return; }
+  startFlowStage(currentFlowEpisode());
+}
 
 // 拒绝/没给的过度字段，按相关真实案例的损失计“保住的信息价值”
 // （每个数字是对应案例整起骗局的全部损失，不是单个字段的价格；复盘里会讲清）
@@ -683,25 +787,42 @@ function enterPhoneAfterGate() {
   campaign.started = true;
   saveCampaign(campaign);
   applyEp3Variant();
-  // 第 1 天的通知：返利助手发来注册奖励消息（锁屏上就能看到）
-  pushNotification({
-    id: "story-day1", app: "wechat", appIcon: "💬", contactId: "helper",
-    title: "返利助手", body: "注册奖励 ¥198 已到账，查一下银行 App。",
-    action: () => showCampaignIntro(CAMPAIGN_EPISODES[0]),
-  });
+  // 当前节拍的通知（锁屏上就能看到，点它直接进当前节拍）
+  ensureFlowNotification();
   showLock();
 }
 
-// ---------- 第 8 轮：第 1 天剧情小场景（返利到账） ----------
+// ---------- 开场小场景（返利到账） ----------
 // 轻量剧本：不用演练会话，只用聊天屏 + 选项；分数只进手机，不进注册。
-// 第 15 轮：重进同一天不重置已有对话（day1ChatOpened + 聊天记录非空时直接返回，
-// 只展示已有对话；只有 restartStory“再打一次”才清掉）。day1RunToken 防止
-// 900ms 内重复进入时旧的开场定时器重发一遍开场白。
-let day1ChatOpened = false;
-let day1RunToken = 0;
-let day1Asked = false; // 第 1 天小场景里玩家已经问过“为什么要垫钱”（自由输入和问话按钮共用）
-let beatAskFn = null; // 第 1 天小场景的“问他”处理（自由输入复用同一条路）
-function runDay1Beat(ep) {
+// 第 18 轮：小场景也有快照（阶段 + 对话），回桌面/刷新后接着聊，不重开、
+// 不重复到账、不重复记拖住；结束时直接衔接到任务群，不再回桌面点下一段。
+const INTRO_BEAT_KEY = "fangpian_intro_beat_v1";
+let introBeatOpened = false;
+let introBeatRunToken = 0;
+let introBeatAsked = false; // 小场景里玩家已经问过“为什么要垫钱”（自由输入和问话按钮共用）
+let introBeatPhase = "opening"; // opening | choices | asking | askedChoices | joining | finished
+let beatAskFn = null; // 小场景的“问他”处理（自由输入复用同一条路）
+function saveIntroBeatSnapshot() {
+  if (campaign.episodeIndex !== 0 || introBeatPhase === "finished") return;
+  try {
+    localStorage.setItem(INTRO_BEAT_KEY, JSON.stringify({
+      episodeId: "ep1", phase: introBeatPhase, asked: introBeatAsked, uiLog: drillUiLog.slice(),
+    }));
+  } catch (e) {}
+}
+function loadIntroBeatSnapshot() {
+  try {
+    const raw = localStorage.getItem(INTRO_BEAT_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw);
+    if (!snap || snap.episodeId !== "ep1" || !Array.isArray(snap.uiLog)) return null;
+    return snap;
+  } catch (e) { return null; }
+}
+function clearIntroBeatSnapshot() {
+  try { localStorage.removeItem(INTRO_BEAT_KEY); } catch (e) {}
+}
+function runIntroBeat(ep) {
   journey.campaignEpisode = ep;
   currentPersona = getPersona("rebate");
   session = null; // 小场景不用演练会话，顺带清掉上一局的残 session
@@ -710,42 +831,37 @@ function runDay1Beat(ep) {
   $("chatStatus").textContent = "在线";
   $("screenChat").classList.add("beat-mode");
   showScreen("screenChat");
-  if (day1ChatOpened && $("chatLog").children.length > 0) return; // 重进同一天：保留已有对话，不清空、不重发
-  day1ChatOpened = true;
-  day1Asked = false;
-  beatAskFn = null;
-  drillUiLog = []; // 小场景不用演练快照，清空避免混进下一局
-  const day1Token = ++day1RunToken;
-  $("chatLog").innerHTML = "";
-  $("choiceBar").innerHTML = "";
+
   const finish = (outcome) => {
+    if (introBeatPhase === "finished") return;
+    introBeatPhase = "finished";
     const moneyDelta = outcome === "reported" ? 50 : 0;
-    recordStoryBeat({ day: 1, title: ep.title, outcome, moneyDelta });
+    recordStoryBeat({ stage: 1, title: ep.title, outcome, moneyDelta });
+    clearIntroBeatSnapshot();
     $("screenChat").classList.remove("beat-mode");
-    addSystemMsg(outcome === "reported" ? "已举报，奖励 +¥50。第 1 天结束。" : "第 1 天结束。");
-    const bar = $("choiceBar");
-    bar.innerHTML = "";
-    const b = el("button", "choice neutral", "回到桌面 →");
-    b.addEventListener("click", () => {
-      showHome();
-      pushNotification({
-        id: "campaign-ep2", app: "wechat", appIcon: "💬",
-        title: "战役 · 第 2 天", body: "团伙又来了：任务群",
-        action: () => showCampaignIntro(CAMPAIGN_EPISODES[1]),
-      });
-    });
-    bar.appendChild(b);
+    if (outcome === "reported") addSystemMsg("已举报，奖励 +¥50。");
+    const next = CAMPAIGN_EPISODES[1];
+    const hook = outcome === "join"
+      ? next.transition
+      : outcome === "declined"
+        ? "你没答应，他换了个任务群又找上门，群里天天有人晒提现截图。"
+        : "举报没拦住团伙，任务群的邀请紧接着又来了。";
+    queueFlowTransition(next, hook);
   };
-  const askPad = async () => {
-    await beatScammerLine("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", "玩家问返利为什么要垫钱：用“走流程、本金马上返”搪塞他，别露馅。", "返利为什么要我垫钱？");
+  const joinFlow = async (userText) => {
+    if (introBeatPhase === "joining" || introBeatPhase === "finished") return;
+    introBeatPhase = "joining";
+    addUserMsg(userText);
+    saveIntroBeatSnapshot();
+    $("choiceBar").innerHTML = "";
+    await beatScammerLine("好，群里见，第一单我给你留着。", "玩家答应进群：确认一声，群里见，第一单给他留着。", userText);
+    finish("join");
+  };
+  const renderAskedChoices = () => {
     const bar = $("choiceBar");
     bar.innerHTML = "";
-    const go = el("button", "choice compliant", "行，明天进群");
-    go.addEventListener("click", async () => {
-      addUserMsg("行，明天进群");
-      await beatScammerLine("好，明天群里见，第一单我给你留着。", "玩家答应明天进群：确认一声，明天群里见，第一单给他留着。", "行，明天进群");
-      finish("join");
-    });
+    const go = el("button", "choice compliant", "行，进群看看");
+    go.addEventListener("click", () => joinFlow("行，进群看看"));
     const no = el("button", "choice skeptical", "不去了");
     no.addEventListener("click", () => {
       addUserMsg("不去了");
@@ -756,46 +872,39 @@ function runDay1Beat(ep) {
     bar.appendChild(go);
     bar.appendChild(no);
   };
+  const askPad = async () => {
+    await beatScammerLine("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", "玩家问返利为什么要垫钱：用“走流程、本金马上返”搪塞他，别露馅。", "返利为什么要我垫钱？");
+    if (introBeatPhase === "finished") return;
+    introBeatPhase = "askedChoices";
+    renderAskedChoices();
+    saveIntroBeatSnapshot();
+  };
   // “问他”的处理：自由输入和问话按钮共用——显示玩家的话、记暴露、拖住 +1、进 askPad。
-  // 只记一次（day1Asked 守卫），重复问只搪塞不重复记。
+  // 只记一次（introBeatAsked 守卫，刷新恢复后也一样），重复问只搪塞不重复记。
   const doAsk = (userText) => {
-    if (day1Asked) return;
-    day1Asked = true;
+    if (introBeatAsked) return;
+    introBeatAsked = true;
+    introBeatPhase = "asking";
     addUserMsg(userText);
     campaign.memory.exposed = true;
     saveCampaign(campaign);
     story.quest.stalled += 1; // 主线：拖住他
     saveStory(story);
+    $("choiceBar").innerHTML = "";
+    saveIntroBeatSnapshot();
     askPad();
   };
   beatAskFn = doAsk;
-  setTimeout(async () => {
-    if (day1Token !== day1RunToken) return; // 已被新一次进入取代，不重发开场
-    if (!story.day1Rewarded) {
-      story.day1Rewarded = true;
-      saveStory(story);
-      walletTx("注册返利到账", 198);
-      story.gainedTotal += 198;
-      saveStory(story);
-      pushNotification({
-        id: "bank-day1", app: "bank", appIcon: "🏦",
-        title: "银行", body: "返利 ¥198 已到账。",
-        action: () => openBank(),
-      });
-    }
-    await beatScammerLine("注册奖励 ¥198 已到账，查一下银行 App。想赚更多？明天进任务群做单，第一单垫 500 返 198。", "第 1 天《返利到账》：让玩家相信返利是真的，答应明天进任务群做第一单（垫 500 返 198）。", null);
+  const renderIntroChoices = () => {
     const bar = $("choiceBar");
     bar.innerHTML = "";
-    const join = el("button", "choice compliant", "好，明天进群看看");
-    join.addEventListener("click", async () => {
-      addUserMsg("好，明天进群看看");
-      await beatScammerLine("好，明天群里见，第一单我给你留着。", "玩家答应明天进群：确认一声，明天群里见，第一单给他留着。", "好，明天进群看看");
-      finish("join");
-    });
+    const join = el("button", "choice compliant", "好，进群看看");
+    join.addEventListener("click", () => joinFlow("好，进群看看"));
     const ask = el("button", "choice skeptical", "返利为什么要我垫钱？");
     ask.addEventListener("click", () => doAsk("返利为什么要我垫钱？"));
     const rep = el("button", "choice undercover", "🚩 举报他");
     rep.addEventListener("click", () => {
+      if (introBeatPhase === "finished") return;
       addUserMsg("（你举报了对方）");
       walletTx("举报奖励", 50);
       story.gainedTotal += 50;
@@ -810,17 +919,82 @@ function runDay1Beat(ep) {
     bar.appendChild(join);
     bar.appendChild(ask);
     bar.appendChild(rep);
-  }, 900);
+  };
+  const scheduleOpening = () => {
+    const token = ++introBeatRunToken;
+    setTimeout(async () => {
+      if (token !== introBeatRunToken || introBeatPhase === "finished") return; // 已被新一次进入取代，不重发开场
+      if (!story.introRewarded) {
+        story.introRewarded = true;
+        saveStory(story);
+        walletTx("注册返利到账", 198);
+        story.gainedTotal += 198;
+        saveStory(story);
+        pushNotification({
+          id: "bank-intro", app: "bank", appIcon: "🏦",
+          title: "银行", body: "返利 ¥198 已到账。",
+          action: () => openBank(),
+        });
+      }
+      await beatScammerLine("注册奖励 ¥198 已到账，查一下银行 App。想赚更多？现在进任务群做单，第一单垫 500 返 198。", "《返利到账》：让玩家相信返利是真的，答应马上进任务群做第一单（垫 500 返 198）。", null);
+      if (token !== introBeatRunToken || introBeatPhase === "finished") return;
+      introBeatPhase = "choices";
+      renderIntroChoices();
+      saveIntroBeatSnapshot();
+    }, 900);
+  };
+
+  if (introBeatOpened && $("chatLog").children.length > 0) return; // 本页内重进：保留已有对话，不清空、不重发
+  const snap = loadIntroBeatSnapshot();
+  introBeatOpened = true;
+  if (snap && snap.uiLog.length > 0) {
+    // 刷新/重开后恢复：重渲染对话，按阶段把选项接回去。
+    introBeatAsked = !!snap.asked;
+    introBeatPhase = snap.phase || "choices";
+    $("chatLog").innerHTML = "";
+    $("choiceBar").innerHTML = "";
+    suppressUiLog = true;
+    try {
+      snap.uiLog.forEach((e) => {
+        if (e.kind === "scammer") { addMsg(e.text, "scammer"); if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; } }
+        else if (e.kind === "user") addUserMsg(e.text);
+        else if (e.kind === "system") addSystemMsg(e.text);
+      });
+    } finally {
+      suppressUiLog = false;
+    }
+    drillUiLog = snap.uiLog.slice();
+    if (introBeatPhase === "choices") renderIntroChoices();
+    else if (introBeatPhase === "askedChoices") renderAskedChoices();
+    else if (introBeatPhase === "asking") askPad();
+    else if (introBeatPhase === "joining") {
+      introBeatPhase = "askedChoices"; // 让 joinFlow 能重新走确认句，不重复记玩家的话
+      (async () => {
+        introBeatPhase = "joining";
+        await beatScammerLine("好，群里见，第一单我给你留着。", "玩家答应进群：确认一声，群里见，第一单给他留着。", "行，进群看看");
+        finish("join");
+      })();
+    } else scheduleOpening();
+    return;
+  }
+  introBeatAsked = false;
+  introBeatPhase = "opening";
+  drillUiLog = []; // 小场景不用演练快照，清空避免混进下一局
+  $("chatLog").innerHTML = "";
+  $("choiceBar").innerHTML = "";
+  if (ep.questHint) addSystemMsg("🎯 " + ep.questHint);
+  saveIntroBeatSnapshot();
+  scheduleOpening();
 }
 function recordStoryBeat(beat) {
-  story.beats = story.beats.filter((b) => b.day !== beat.day);
+  story.beats = story.beats.filter((b) => b.stage !== beat.stage);
   story.beats.push(beat);
-  story.beats.sort((a, b) => a.day - b.day);
+  story.beats.sort((a, b) => a.stage - b.stage);
   if (beat.moneyDelta < 0) story.lostTotal += -beat.moneyDelta;
   if (beat.moneyDelta > 0) story.gainedTotal += beat.moneyDelta;
   saveStory(story);
-  // 战役进度：第 1 天的小场景走完，第 2 天解锁
-  if (beat.day === 1 && !campaign.completed.includes("ep1")) {
+  // 流程进度：开场小场景走完，当前节拍推进到任务群
+  if (beat.stage === 1 && !campaign.completed.includes("ep1")) {
     campaign.completed.push("ep1");
     campaign.episodeIndex = Math.max(campaign.episodeIndex, 1);
     saveCampaign(campaign);
@@ -829,16 +1003,16 @@ function recordStoryBeat(beat) {
 
 // ---------- 主线任务：反过来，让骗子栽了 ----------
 // 全游戏只有这一条主线：拖住骗子、套出他的话、让他露出马脚，最后把他举报、让他栽了。
-// 赢 = 第 4 天把骗子举报了；输 = 钱被骗走；没举报也没丢钱 = 主线差一步。
-// 主线进度一直显示在主屏幕上；红旗百科在主线通关（打完第 4 天）后才解锁。
+// 赢 = 最后把骗子举报了；输 = 钱被骗走；没举报也没丢钱 = 主线差一步。
+// 主线进度一直显示在主屏幕上，点任务卡能回到当前节拍；红旗百科在主线通关后才解锁。
 function storyCompleted() {
-  return story.beats.some((b) => b.day === 4);
+  return story.beats.some((b) => b.stage === 4);
 }
 function questResult() {
-  const day4 = story.beats.find((b) => b.day === 4);
-  if (!day4) return "active";
-  if (day4.outcome === "reported") return "won";
-  if (day4.outcome === "scammed") return "lost";
+  const finale = story.beats.find((b) => b.stage === 4);
+  if (!finale) return "active";
+  if (finale.outcome === "reported") return "won";
+  if (finale.outcome === "scammed") return "lost";
   return "incomplete"; // refused / hangup：没丢钱，但没举报
 }
 function questProgressText() {
@@ -853,7 +1027,10 @@ function renderHomeQuest() {
   if (res === "won") status = "✅ 主线完成：骗子栽了！";
   else if (res === "lost") status = "💸 主线失败：钱被骗走了，骗子得手了。";
   else if (res === "incomplete") status = "主线差一步：没丢钱，但还没把他举报了。";
-  else status = "第 " + Math.min(campaign.episodeIndex + 1, 4) + " 天 · 拖住他，套出证据，最后举报他。";
+  else {
+    const ep = currentFlowEpisode();
+    status = (ep ? ep.title + " · " : "") + "点任务卡回到当前剧情";
+  }
   $("questStatus").textContent = status;
   const card = $("homeQuest");
   card.classList.toggle("done", res === "won");
@@ -878,6 +1055,7 @@ function renderHome() {
   $("homeClock").textContent = nowTime();
   $("homeDate").textContent = homeDateStr();
   renderWalletChip();
+  ensureFlowNotification({ silent: true });
   renderCampaignBanner();
   renderHomeQuest();
   renderHomeNotifications();
@@ -891,25 +1069,25 @@ function renderCampaignBanner() {
   const box = $("homeCampaign");
   if (!box) return;
   box.innerHTML = "";
-  const done = campaign.episodeIndex >= CAMPAIGN_EPISODES.length;
-  const next = CAMPAIGN_EPISODES[campaign.episodeIndex];
-  if (!campaign.started) {
-    box.appendChild(el("div", "campaign-title", "📖 剧情战役：一个诈骗团伙盯上了你"));
-    box.appendChild(el("div", "campaign-sub", "4 天，4 种花样。你的每个选择都会被团伙记住。"));
-    const b = el("button", "btn primary campaign-btn", "开始战役 →");
-    b.addEventListener("click", () => { campaign.started = true; saveCampaign(campaign); showCampaignIntro(CAMPAIGN_EPISODES[0]); });
+  const done = flowDone();
+  const next = currentFlowEpisode();
+  if (!campaign.started && !done) {
+    box.appendChild(el("div", "campaign-title", "📖 一个诈骗团伙盯上了你"));
+    box.appendChild(el("div", "campaign-sub", "一条流程走到底，换着花样来。你的每个选择都会被团伙记住。"));
+    const b = el("button", "btn primary campaign-btn", "开始剧情 →");
+    b.addEventListener("click", () => resumeFlow());
     box.appendChild(b);
   } else if (done) {
-    box.appendChild(el("div", "campaign-title", "🏆 战役已完成"));
-    box.appendChild(el("div", "campaign-sub", "4 天的团伙全打完了。团伙备注：这人不好骗。"));
+    box.appendChild(el("div", "campaign-title", "🏆 剧情已完成"));
+    box.appendChild(el("div", "campaign-sub", "团伙的套路全走完了。团伙备注：这人不好骗。"));
     const b = el("button", "btn campaign-btn", "再打一次");
     b.addEventListener("click", () => restartStory());
     box.appendChild(b);
   } else {
-    box.appendChild(el("div", "campaign-title", "📖 战役进行中：第 " + next.day + " 天 · " + next.title));
-    box.appendChild(el("div", "campaign-sub", "已完成 " + campaign.completed.length + " / 4 天。团伙还记得你。"));
-    const b = el("button", "btn primary campaign-btn", "继续第 " + next.day + " 天 →");
-    b.addEventListener("click", () => showCampaignIntro(next));
+    box.appendChild(el("div", "campaign-title", "📖 剧情进行中：" + next.title));
+    box.appendChild(el("div", "campaign-sub", "团伙还记得你。点继续，回到当前节拍。"));
+    const b = el("button", "btn primary campaign-btn", "继续剧情 →");
+    b.addEventListener("click", () => resumeFlow());
     box.appendChild(b);
   }
 }
@@ -917,7 +1095,7 @@ function renderHomeNotifications() {
   const stack = $("homeNotifStack");
   if (!stack) return;
   stack.innerHTML = "";
-  // 首页只放最新的两张卡（战役卡 + 银行到账），旧的在微信里能看到；首页不堆通知
+  // 首页只放最新的两张卡（当前剧情 + 银行到账）；首页不堆通知
   notifications.slice(0, 2).forEach((n) => {
     const card = el("button", "notif-card" + (n.read ? " read" : ""));
     card.innerHTML = `<span class="notif-app">${n.appIcon || "💬"}</span><span class="notif-body"><span class="notif-title">${n.title}</span><span class="notif-text">${n.body}</span></span><span class="notif-time">${n.time}</span>`;
@@ -943,6 +1121,7 @@ function showLock() {
   lock.classList.toggle("night", isNight());
   $("lockClock").textContent = nowTime();
   $("lockDate").textContent = homeDateStr();
+  ensureFlowNotification({ silent: true });
   const unread = notifications.filter((n) => !n.read);
   const ln = $("lockNotif");
   const note = unread.length ? unread[unread.length - 1] : null;
@@ -1150,7 +1329,14 @@ function openTaobaoApp() {
     const row = el("button", "app-row");
     row.innerHTML = `<span class="order-ic">📦</span><span class="app-row-main"><span class="app-row-name">${o.name}</span><span class="app-row-preview">¥${o.price.toLocaleString()} · ${o.status}</span></span>${o.statusBad ? `<span class="status-chip bad">退款被拒</span>` : ""}`;
     row.addEventListener("click", () => {
-      if (o.personaId) { journey.orderFromTaobao = true; showOrder(getPersona(o.personaId)); }
+      if (o.personaId) {
+        journey.orderFromTaobao = true;
+        // 交叉验证时点进订单：如果当前剧情正走到冒充客服这一拍，
+        // 把节拍上下文接上，点“联系客服”仍算主线、能恢复已有对话。
+        const ep = currentFlowEpisode();
+        if (ep && ep.personaId === o.personaId) prepareFlowStage(ep);
+        showOrder(getPersona(o.personaId));
+      }
       else {
         const det = $("taobaoDetail");
         det.classList.remove("hidden");
@@ -1178,23 +1364,8 @@ function renderBank() {
   });
 }
 
-// ---------- 阶段 A：战役 ----------
-function showCampaignIntro(ep) {
-  $("campaignDay").textContent = "第 " + ep.day + " 天 / 共 4 天";
-  $("campaignTitle").textContent = ep.title;
-  $("campaignIntro").textContent = campaign.memory.exposed ? ep.introWary : ep.intro;
-  $("campaignQuest").textContent = "🎯 " + (ep.questHint || "拖住他，套出证据，最后举报他。") + "  " + questProgressText();
-  $("campaignStartBtn").textContent = "进入第 " + ep.day + " 天 →";
-  $("campaignStartBtn").onclick = () => startEpisode(ep);
-  showScreen("screenCampaign");
-}
-function startEpisode(ep) {
-  journey.campaignEpisode = ep;
-  if (ep.type === "beat") { runDay1Beat(ep); return; }
-  applyEp3Variant();
-  journey.campaignPrelude = campaign.memory.exposed ? ep.preludeWary : ep.prelude;
-  startEpisodeDrill(ep);
-}
+// ---------- 剧情节拍的入口 ----------
+// 没有开场屏：聊天节拍直接进聊天，客服节拍先进订单页，收尾节拍先来电。
 function startEpisodeDrill(ep) {
   journey.campaignEpisode = ep;
   const p = getPersona(ep.personaId);
@@ -1204,8 +1375,11 @@ function startEpisodeDrill(ep) {
 }
 
 // ---------- 直接开局 ----------
-// 战役按剧本走下一集；挑战链接（#challenge=<personaId>）按人设 id 直接打同一局。
+// 挑战链接（#challenge=<personaId>）按人设 id 直接打同一局，不算主线剧情。
 function startDrillPersona(p) {
+  journey.campaignEpisode = null;
+  journey.campaignPrelude = null;
+  journey.flowQuestHint = null;
   const flow = Object.keys(FLOW_MAP).find((k) => FLOW_MAP[k].personas.includes(p.id));
   if (flow === "phone") startCall(p);
   else if (p.id === "refund") showOrder(p);
@@ -1257,9 +1431,9 @@ function showOrder(persona) {
 }
 
 // ---------- 第 16 轮：对话持久化（刷新/重进不丢对话） ----------
-// 演练会话只在内存里，重进（刷新、挂断后经战役重进、点返回再进）会回到开场白。
+// 演练会话只在内存里，重进（刷新、点返回再进）会回到开场白。
 // 每轮记一次快照到 localStorage：会话状态 + 聊天记录（结构化，可重渲染）。
-// 重进同一局（同一人设 + 同一集）时直接恢复，不重新开场；局结束/再打一次时清掉。
+// 重进同一局（同一人设 + 同一节拍）时直接恢复，不重新开场；局结束/再打一次时清掉。
 const DRILL_KEY = "fangpian_drill_v1";
 let drillUiLog = []; // 聊天记录（结构化）：{ kind: "scammer"|"user"|"system"|"evidence", text, ev, key }
 let suppressUiLog = false; // 恢复时重渲染不重复记
@@ -1348,12 +1522,13 @@ function restoreDrillSnapshot(snap) {
   $("choiceBar").innerHTML = "";
   $("chatAvatar").innerHTML = avatarFor(persona.id, 40);
   $("chatName").textContent = snap.chatName || persona.name;
-  $("chatStatus").textContent = persona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
+  $("chatStatus").textContent = "在线";
   suppressUiLog = true;
   try {
     (snap.uiLog || []).forEach((e) => {
       if (e.kind === "scammer") {
         const row = addMsg(e.text, "scammer");
+        if (lastUserReceipt) { lastUserReceipt.textContent = "✓✓ 已读"; lastUserReceipt = null; }
         if (e.ev) row.querySelector(".msg-body").appendChild(renderEvidence(e.ev, e.key, (session.evidenceJudged || {})[e.key]));
       } else if (e.kind === "user") {
         addUserMsg(e.text);
@@ -1375,17 +1550,20 @@ function restoreDrillSnapshot(snap) {
   }
   return true;
 }
-// 聊天顶栏返回箭头：回桌面，不结束当天（第 16 轮新增；之前只能挂断/举报，都结束当天）。
-// 倒计时停掉（重进时再续），对话快照已存好，重进恢复。
+// 聊天顶栏返回箭头：回桌面，不结束当前节拍。
+// 倒计时停掉（重进时再续），对话/小场景快照存好；节拍衔接的自动进入也取消，
+// 回桌面后靠任务卡/通知/横幅回到当前节拍。
 function chatBack() {
   clearTimer();
-  saveDrillSnapshot();
+  cancelFlowTransition();
+  if ($("screenChat").classList.contains("beat-mode")) saveIntroBeatSnapshot();
+  else saveDrillSnapshot();
   showHome();
 }
 
 // ---------- 演练会话（聊天 / 通话共用） ----------
 async function startDrillSession(personaId) {
-  // 先看有没有可恢复的快照（同一人设 + 同一集）：有就直接恢复对话，不重新开场。
+  // 先看有没有可恢复的快照（同一人设 + 同一节拍）：有就直接恢复对话，不重新开场。
   const snap = loadDrillSnapshot();
   const epId = journey.campaignEpisode ? journey.campaignEpisode.id : null;
   if (snap && snap.personaId === personaId && snap.episodeId === epId) {
@@ -1402,7 +1580,7 @@ async function startDrillSession(personaId) {
     session.directorWeak = weakestCategory();
     const ep = journey.campaignEpisode;
     if (ep && ep.personaId === personaId && ep.goal) {
-      session.storyGoal = "第 " + ep.day + " 天《" + ep.title + "》：" + ep.goal;
+      session.storyGoal = "《" + ep.title + "》：" + ep.goal;
     }
     // 第 8 轮：按步扣款的账本（刷单返利/投资群按实际垫付算）
     session.moneyNet = 0;
@@ -1418,8 +1596,12 @@ async function startDrillSession(personaId) {
     bar.innerHTML = "";
     $("chatAvatar").innerHTML = avatarFor(currentPersona.id, 40);
     $("chatName").textContent = currentPersona.name;
-    $("chatStatus").textContent = currentPersona.role + (session.hell ? " · 😈 地狱模式" : "") + (session.aiActive ? " · ✨ AI 模式" : "");
-    // 战役开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
+    $("chatStatus").textContent = "在线";
+    if (journey.flowQuestHint) {
+      addSystemMsg("🎯 " + journey.flowQuestHint);
+      journey.flowQuestHint = null;
+    }
+    // 节拍开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
     if (journey.campaignPrelude) {
       addScammerMsg(journey.campaignPrelude, null, false, false);
       session.log.push({ role: "scammer", text: journey.campaignPrelude });
@@ -1710,23 +1892,24 @@ function advanceAfter(res, bonusKey) {
 }
 
 async function onUserReply(text, kind, choice) {
-  // 第 1 天小场景（beat-mode）：没有演练会话，自由输入走“问他”这条路。
+  // 开场小场景（beat-mode）：没有演练会话，自由输入走“问他”这条路。
   // 输入框在小场景进行中可见（第 16 轮修：原来 beat-mode 把自由输入行藏起来了）。
   if ($("screenChat").classList.contains("beat-mode")) {
-    if ($("choiceBar").children.length === 0) { addUserMsg(text); return null; } // 开场还没来，先把话显示出来
-    if (day1Asked) {
+    if ($("choiceBar").children.length === 0) { addUserMsg(text); saveIntroBeatSnapshot(); return null; } // 开场还没来，先把话显示出来
+    if (introBeatAsked) {
       addUserMsg(text);
-      beatScammerLine("别多想了，明天群里见，第一单我给你留着。", "玩家又追问：用“明天群里见”搪塞他，别露馅。", text);
+      beatScammerLine("别多想了，群里见，第一单我给你留着。", "玩家又追问：用“群里见”搪塞他，别露馅。", text)
+        .then(() => saveIntroBeatSnapshot());
       return null;
     }
     if (beatAskFn) beatAskFn(text); else addUserMsg(text);
     return null;
   }
-  // 没有进行中的演练（比如第 1 天小场景刚结束、session 还是 null）：
+  // 没有进行中的演练（比如开场小场景刚结束、session 还是 null）：
   // 不要静默吞掉消息——先把用户的话显示出来，再给一句明确提示。
   if (!session || session.ended) {
     addUserMsg(text);
-    addSystemMsg("这段剧情已经结束了，点下面的按钮回到桌面继续。");
+    addSystemMsg("这一拍已经结束了，点下面的按钮继续。");
     return null;
   }
   if (aiWaiting) return null;
@@ -1827,28 +2010,22 @@ function finishDrill() {
       done: campaign.episodeIndex >= CAMPAIGN_EPISODES.length,
     };
     // 故事账：这一幕的结局和钱
-    recordStoryBeat({ day: ep.day, title: ep.title, outcome: d.ending, moneyDelta });
-    // 主线进度：破绽、证据、拖住、举报（只算战役里的局）
+    recordStoryBeat({ stage: ep.stage, title: ep.title, outcome: d.ending, moneyDelta });
+    // 主线进度：破绽、证据、拖住、举报（只算主线剧情里的局）
     story.quest.flaws += d.caughtCount;
     story.quest.evidence += (d.evidenceResults || []).filter((e) => e.correct).length;
     story.quest.stalled += (session.skepticalCount || 0) + (d.undercoverCount || 0);
     if (d.ending === "reported") story.quest.reports += 1;
     saveStory(story);
-    // 第 2 天打完定第 3 天的变体：识破多了，骗子换招走客服退款；否则走投资群
+    // 任务群打完定分叉变体：识破多了，骗子换招走客服退款；否则走投资群
     if (ep.id === "ep2") {
-      story.day3Variant = campaign.memory.exposed ? "refund" : "invest";
+      story.branchVariant = campaign.memory.exposed ? "refund" : "invest";
       saveStory(story);
       applyEp3Variant();
     }
     journey.campaignEpisode = null;
-    // 下一集的通知：回到桌面就能看到
-    if (d.campaign.next) {
-      pushNotification({
-        id: "campaign-" + d.campaign.next.id, app: "wechat", appIcon: "💬",
-        title: "战役 · 第 " + d.campaign.next.day + " 天", body: "团伙又来了：" + d.campaign.next.title,
-        action: () => showCampaignIntro(d.campaign.next),
-      });
-    }
+    journey.campaignPrelude = null;
+    journey.flowQuestHint = null;
   }
   saveRecord({
     personaId: d.personaId,
@@ -1858,6 +2035,24 @@ function finishDrill() {
     score: d.score,
     date: new Date().toISOString().slice(0, 10),
   });
+  // 连续流程：非收尾节拍不进结局屏，在当前聊天里衔接到下一拍
+  // （新消息/订单/来电自然接上，停留几秒自动进，也可以点按钮马上进；
+  // 回桌面则靠通知/任务卡回来）。只有收尾节拍和挑战局才进结局屏。
+  if (d.campaign && d.campaign.next) {
+    const next = d.campaign.next;
+    const outcomeLine = d.ending === "scammed"
+      ? "这一招你上当了。" + (d.moneyNote ? d.moneyNote : "") + "钱包还剩 " + fmtMoney(d.walletBalance) + "。"
+      : d.ending === "reported"
+        ? "你把他举报了。" + (d.moneyNote ? d.moneyNote : "")
+        : "你识破了这一招，没让他们得手。钱包还剩 " + fmtMoney(d.walletBalance) + "。";
+    if ($("screenChat").classList.contains("hidden")) {
+      ensureFlowNotification();
+      showHome();
+    } else {
+      queueFlowTransition(next, outcomeLine + " " + (next.transition || "团伙又找上门了。"));
+    }
+    return;
+  }
   showEnding(d);
 }
 
@@ -1880,8 +2075,8 @@ function showEnding(d) {
     const questLine = res === "won" ? "🎉 主线完成：你把骗子举报了，他栽了！"
       : res === "lost" ? "💸 主线失败：钱被骗走了，骗子得手了。"
       : "主线差一步：你没被骗走钱，但还没把他举报了。";
-    storyLine.textContent = "四天故事结束了。"
-      + (net > 0 ? "这四天你一共被骗走了 " + fmtMoney(net) + "。" : net < 0 ? "这四天你还赚了 " + fmtMoney(-net) + "（小额返利是诱饵，别当真）。" : "这四天你一分钱没被骗走。")
+    storyLine.textContent = "这场骗局结束了。"
+      + (net > 0 ? "你一共被骗走了 " + fmtMoney(net) + "。" : net < 0 ? "你还赚了 " + fmtMoney(-net) + "（小额返利是诱饵，别当真）。" : "你一分钱没被骗走。")
       + " " + questLine + "（" + questProgressText() + "）";
     $("endingAgainBtn").classList.remove("hidden");
   } else {
@@ -1892,9 +2087,13 @@ function showEnding(d) {
 }
 function restartStory() {
   clearTimers();
+  cancelFlowTransition();
+  stopRingtone();
   session = null;
   journey.campaignEpisode = null;
   journey.campaignPrelude = null;
+  journey.flowQuestHint = null;
+  notifications = [];
   story = freshStory();
   saveStory(story);
   campaign = { started: false, episodeIndex: 0, completed: [], memory: { exposed: false, scammed: 0, reported: 0 } };
@@ -1902,12 +2101,14 @@ function restartStory() {
   applyEp3Variant();
   resetWallet();
   disclosureShown = false;
-  day1ChatOpened = false; // 第 15 轮：“再打一次”才重置第 1 天对话
-  day1Asked = false;
+  introBeatOpened = false; // “再打一次”才重置开场小场景对话
+  introBeatAsked = false;
+  introBeatPhase = "opening";
   beatAskFn = null;
-  day1RunToken++; // 让挂起的第 1 天开场定时器失效
+  introBeatRunToken++; // 让挂起的开场定时器失效
   drillRunToken++; // 让挂起的 AI 首句失效
   clearDrillSnapshot(); // 再打一次：旧局快照清掉
+  clearIntroBeatSnapshot();
   drillUiLog = [];
   document.body.classList.add("gate-mode");
   openGateReg();
@@ -2092,7 +2293,7 @@ function bindAllEvents() {
   on("meMomentsRow", "click", renderMoments);
   on("meSettingsRow", "click", openSheet);
   on("smsDetailBack", "click", renderSmsList);
-  on("campaignBack", "click", showHome);
+  on("homeQuest", "click", () => { if (story.gateDone && !flowDone()) resumeFlow(); }); // 点任务卡回到当前节拍
   on("walletResetBtn", "click", () => {
     if (confirm("确定要重置钱包吗？余额会恢复到 ¥12,800，交易记录会清空。")) {
       resetWallet();
@@ -2106,10 +2307,14 @@ function bindAllEvents() {
     if (journey.orderFromTaobao) { journey.orderFromTaobao = false; openTaobaoApp(); }
     else showHome();
   });
-  on("orderContactBtn", "click", () => startChatDrill(currentPersona));
+  on("orderContactBtn", "click", () => {
+    const ep = currentFlowEpisode();
+    if (ep && currentPersona && ep.personaId === currentPersona.id && !journey.campaignEpisode) prepareFlowStage(ep);
+    startChatDrill(currentPersona);
+  });
   on("orderDetailBtn", "click", () => $("orderDetailSheet").classList.remove("hidden"));
   on("orderDetailClose", "click", () => $("orderDetailSheet").classList.add("hidden"));
-  on("chatBackBtn", "click", chatBack); // 顶栏返回：回桌面，不结束当天
+  on("chatBackBtn", "click", chatBack); // 顶栏返回：回桌面，不结束当前节拍
   on("sendBtn", "click", onFreeText);
   on("freeInput", "keydown", (e) => { if (e.key === "Enter") onFreeText(); });
   on("endingHomeBtn", "click", showHome);

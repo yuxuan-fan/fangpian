@@ -419,6 +419,7 @@ body.gate-mode .page { display: none; }
 .notif-empty { font-size: 13px; opacity: .75; text-align: center; padding: 6px 0; }
 .home-campaign { margin: 8px 18px 0; background: rgba(255, 255, 255, .88); color: #0f172a; border-radius: 18px; padding: 10px 12px; box-shadow: var(--shadow-card); }
 .home-screen.night .home-campaign { background: rgba(255, 255, 255, .12); color: #f1f5f9; }
+.home-quest { cursor: pointer; }
 .campaign-title { font-size: 15px; font-weight: 800; }
 .campaign-sub { font-size: 13px; opacity: .75; margin: 4px 0 10px; line-height: 1.5; }
 .home-campaign .campaign-sub { display: none; }
@@ -502,12 +503,6 @@ body.gate-mode .page { display: none; }
 .tx-amount.in { color: #16a34a; }
 .tx-amount.out { color: #dc2626; }
 
-/* ---- 阶段 A：战役介绍 ---- */
-.campaign-body { padding: 26px 20px; display: flex; flex-direction: column; gap: 12px; }
-.campaign-day { font-size: 13px; font-weight: 800; color: #7c3aed; letter-spacing: .08em; }
-.campaign-title-big { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
-.campaign-intro { font-size: 15.5px; line-height: 1.8; color: var(--ink-2); margin: 0; }
-
 /* ---- 阶段 C：锁屏 ---- */
 .lock-screen { display: flex; flex-direction: column; background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 40%, #0c4a6e 75%, #082f49 100%); color: #fff; cursor: grab; }
 .lock-screen.night { background: linear-gradient(180deg, #1e1b4b 0%, #312e81 42%, #1e293b 75%, #0f172a 100%); }
@@ -544,7 +539,6 @@ body.gate-mode .page { display: none; }
 .quest-status { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .home-quest.done { background: linear-gradient(135deg, #dcfce7, #d1fae5); border-color: #86efac; }
 .home-quest.failed { background: linear-gradient(135deg, #fee2e2, #fef2f2); border-color: #fca5a5; }
-.campaign-quest { font-size: 14px; line-height: 1.8; color: var(--violet); background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 12px; padding: 10px 12px; margin: 0 0 16px; font-weight: 700; }
 
 
 /* ---- 入口注册第 5 步提示 ---- */
