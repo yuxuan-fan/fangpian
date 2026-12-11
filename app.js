@@ -24,6 +24,47 @@ const nowTime = () => {
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// 安全绑事件：元素不存在或绑定抛错时静默跳过，绝不让一次绑定失败拖垮整页点击。
+// （第 14 轮：之前所有点击都绑在一个 DOMContentLoaded 里，初始化哪一步抛错，
+// 后面所有按钮就都没挂上，整页点不动。改成先绑事件、再跑初始化，且每步都包 try/catch。）
+function on(id, event, fn) {
+  try {
+    const n = $(id);
+    if (n) n.addEventListener(event, fn);
+  } catch (e) {}
+}
+function onAll(sel, event, fn) {
+  try {
+    document.querySelectorAll(sel).forEach((n) => n.addEventListener(event, fn));
+  } catch (e) {}
+}
+
+// 锁屏手势：上滑解锁（触屏 + 鼠标拖动都支持，阈值放宽到 30px）；点按也能解锁（兜底）。
+// 之前只有 click 能解锁，拖动没反应，玩家会以为卡住了。
+function bindLockGestures() {
+  const lock = $("screenLock");
+  if (!lock) return;
+  let startY = null, startX = null;
+  const SWIPE_UP = 30; // 上滑判定阈值（px），放宽后轻滑就能解锁
+  const tryUnlock = (dy) => { if (dy <= -SWIPE_UP) showHome(); };
+  try {
+    lock.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t) { startY = t.clientY; startX = t.clientX; }
+    }, { passive: true });
+    lock.addEventListener("touchend", (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t && startY !== null) tryUnlock(t.clientY - startY);
+      startY = null; startX = null;
+    }, { passive: true });
+    lock.addEventListener("mousedown", (e) => { startY = e.clientY; startX = e.clientX; });
+    lock.addEventListener("mouseup", (e) => {
+      if (startY !== null) tryUnlock(e.clientY - startY);
+      startY = null; startX = null;
+    });
+  } catch (e) {}
+}
+
 // ---------- 扁平插画头像（内联 SVG，无外部依赖，无真实人脸） ----------
 const SKIN = { a: "#f6c89f", b: "#eec39a", c: "#f0c49b" };
 function avatarSVG(cfg, size) {
@@ -135,7 +176,9 @@ function playedPersonaIds() {
 // ---------- AI 模式设置（第 13 轮：直连游戏专用 key） ----------
 // 第 13 轮：Worker 代理调上游一直 502，fan 决定游戏直连中转站、用一把游戏
 // 专用的 key（engine.js 里的 GAME_API_KEY）。key 为空时 AI 调用直接失败、
-// 回落剧本台词。开关只存在 localStorage；第 11 轮及之前版本残留的旧 key，由
+// AI 模式开关（第 14 轮起默认开启）：游戏自带专用 key，不用再手动开。
+// 只有用户明确关过（localStorage 存了 "0"）才关；没存过或存了 "1" 都默认开。
+// 开关只存在 localStorage；第 11 轮及之前版本残留的旧 key，由
 // clearLegacyAiKeys() 在启动时删掉。
 const AI_ENABLED_KEY = "fangpian_ai_enabled";
 function clearLegacyAiKeys() {
@@ -146,9 +189,9 @@ function clearLegacyAiKeys() {
   } catch (e) {}
 }
 function getAiSettings() {
-  let enabled = false;
+  let enabled = true;
   try {
-    enabled = localStorage.getItem(AI_ENABLED_KEY) === "1";
+    if (localStorage.getItem(AI_ENABLED_KEY) === "0") enabled = false;
   } catch (e) {}
   return { enabled };
 }
@@ -166,8 +209,8 @@ function renderAiSettings() {
   $("aiToggle").checked = s.enabled;
   $("aiSettings").classList.toggle("hidden", !s.enabled);
   const st = $("aiStatus");
-  if (!s.enabled) st.textContent = "AI 模式未开启：现在玩的是剧本模式。";
-  else st.textContent = "✓ AI 模式已开启：AI 由游戏专用 API 提供，无需填写。";
+  if (!s.enabled) st.textContent = "AI 模式已关闭：现在玩的是剧本模式。打开上方开关可恢复 AI 对话。";
+  else st.textContent = "✓ AI 模式已开启（默认开启）：AI 由游戏专用 API 提供，无需填写。";
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
@@ -1435,7 +1478,14 @@ function advanceAfter(res, bonusKey) {
 }
 
 async function onUserReply(text, kind, choice) {
-  if (!session || session.ended || aiWaiting) return null;
+  // 没有进行中的演练（比如第 1 天小场景刚结束、session 还是 null）：
+  // 不要静默吞掉消息——先把用户的话显示出来，再给一句明确提示。
+  if (!session || session.ended) {
+    addUserMsg(text);
+    addSystemMsg("这段剧情已经结束了，点下面的按钮回到桌面继续。");
+    return null;
+  }
+  if (aiWaiting) return null;
   clearTimer();
   activeTimerWrap().classList.add("hidden");
   addUserMsg(text);
@@ -1718,14 +1768,17 @@ function reportFlow() {
 }
 
 // ---------- 绑定 ----------
+// 第 14 轮：先绑事件、再跑初始化。之前是先跑初始化再绑事件，初始化哪一步抛错，
+// 后面所有按钮都没挂上，整页点不动。改成：事件绑定走安全版 on()/onAll()
+// （单个失败不影响其他），初始化每步包 try/catch，分支失败也兜底进桌面。
 document.addEventListener("DOMContentLoaded", () => {
-  $("appLogo").innerHTML = SHIELD_SVG;
-  $("gateLogo").innerHTML = SHIELD_SVG;
-  tickClock();
-  setInterval(tickClock, 30000);
-  clearLegacyAiKeys();
-  renderAiSettings();
-  applyEp3Variant();
+  bindAllEvents();
+  try { const l = $("appLogo"); if (l) l.innerHTML = SHIELD_SVG; } catch (e) {}
+  try { const l = $("gateLogo"); if (l) l.innerHTML = SHIELD_SVG; } catch (e) {}
+  try { tickClock(); setInterval(tickClock, 30000); } catch (e) {}
+  try { clearLegacyAiKeys(); } catch (e) {}
+  try { renderAiSettings(); } catch (e) {}
+  try { applyEp3Variant(); } catch (e) {}
 
   // 考考朋友：链接里带 #challenge=<personaId>，点开直接打同一局（跳过注册和弹窗）
   let pendingChallenge = null;
@@ -1733,80 +1786,90 @@ document.addEventListener("DOMContentLoaded", () => {
     const m = (location.hash || "").match(/^#challenge=([a-z0-9-]+)/i);
     if (m && getPersona(m[1])) pendingChallenge = m[1];
   } catch (e) {}
-
-  if (pendingChallenge) {
-    document.body.classList.remove("gate-mode");
-    showHome();
-    startChallengeDrill(pendingChallenge);
-  } else if (story.gateDone) {
-    // 回来继续：直接进手机（锁屏 → 主屏幕）
-    document.body.classList.remove("gate-mode");
-    showLock();
-  } else {
-    // 首次打开：注册页在手机之外，第一眼就是它
-    document.body.classList.add("gate-mode");
-    openGateReg();
+  try {
+    if (pendingChallenge) {
+      document.body.classList.remove("gate-mode");
+      showHome();
+      startChallengeDrill(pendingChallenge);
+    } else if (story.gateDone) {
+      // 回来继续：直接进手机（锁屏 → 主屏幕）
+      document.body.classList.remove("gate-mode");
+      showLock();
+    } else {
+      // 首次打开：注册页在手机之外，第一眼就是它
+      document.body.classList.add("gate-mode");
+      openGateReg();
+    }
+  } catch (e) {
+    // 入口分支失败也别让页面卡死：至少把手机桌面露出来，保证能点。
+    try { document.body.classList.remove("gate-mode"); showHome(); } catch (e2) {}
   }
+});
 
-  $("popupBtn").addEventListener("click", () => {
+// 集中绑定所有点击/输入事件（安全版：单个失败不拖垮其他）。
+function bindAllEvents() {
+  // 声明弹窗：点按钮或点背景都能关，不怕弹窗卡住整页。
+  on("popupBtn", "click", () => {
     $("popupOverlay").classList.add("hidden");
     getAudioCtx(); // 用户手势里初始化音频
     enterPhoneAfterGate();
   });
-  // 阶段 A：桌面 App 入口
-  document.querySelectorAll("#homeApps .home-app").forEach((b) => {
-    b.addEventListener("click", () => {
-      const app = b.dataset.app;
-      if (app === "wechat") openWechat();
-      else if (app === "sms") openSms();
-      else if (app === "phone") openPhoneApp();
-      else if (app === "taobao") openTaobaoApp();
-      else if (app === "bank") openBank();
-      else if (app === "settings") openSheet();
-    });
+  on("popupOverlay", "click", (e) => {
+    if (e.target === $("popupOverlay")) {
+      $("popupOverlay").classList.add("hidden");
+      enterPhoneAfterGate();
+    }
   });
-  $("screenLock").addEventListener("click", showHome);
-  $("endingChallengeBtn").addEventListener("click", shareChallenge);
-  document.querySelectorAll(".app-back").forEach((b) => b.addEventListener("click", showHome));
-  $("wechatChatBack").addEventListener("click", renderWechatList);
-  $("smsDetailBack").addEventListener("click", renderSmsList);
-  $("campaignBack").addEventListener("click", showHome);
-  $("walletResetBtn").addEventListener("click", () => {
+  // 阶段 A：桌面 App 入口
+  onAll("#homeApps .home-app", "click", (e) => {
+    const b = e.currentTarget;
+    const app = b.dataset.app;
+    if (app === "wechat") openWechat();
+    else if (app === "sms") openSms();
+    else if (app === "phone") openPhoneApp();
+    else if (app === "taobao") openTaobaoApp();
+    else if (app === "bank") openBank();
+    else if (app === "settings") openSheet();
+  });
+  // 锁屏：点按解锁 + 上滑手势解锁
+  on("screenLock", "click", showHome);
+  try { bindLockGestures(); } catch (e) {}
+  on("endingChallengeBtn", "click", shareChallenge);
+  onAll(".app-back", "click", showHome);
+  on("wechatChatBack", "click", renderWechatList);
+  on("smsDetailBack", "click", renderSmsList);
+  on("campaignBack", "click", showHome);
+  on("walletResetBtn", "click", () => {
     if (confirm("确定要重置钱包吗？余额会恢复到 ¥12,800，交易记录会清空。")) {
       resetWallet();
       renderBank();
       alert("钱包已重置：¥12,800。");
     }
   });
-  $("callAnswerBtn").addEventListener("click", answerCall);
-  $("callDeclineBtn").addEventListener("click", declineCall);
-
-  $("orderBackBtn").addEventListener("click", () => {
+  on("callAnswerBtn", "click", answerCall);
+  on("callDeclineBtn", "click", declineCall);
+  on("orderBackBtn", "click", () => {
     if (journey.orderFromTaobao) { journey.orderFromTaobao = false; openTaobaoApp(); }
     else showHome();
   });
-  $("orderContactBtn").addEventListener("click", () => startChatDrill(currentPersona));
-  $("orderDetailBtn").addEventListener("click", () => $("orderDetailSheet").classList.remove("hidden"));
-  $("orderDetailClose").addEventListener("click", () => $("orderDetailSheet").classList.add("hidden"));
-
-  $("chatReportBtn").addEventListener("click", reportFlow);
-  $("chatHangupBtn").addEventListener("click", hangupFlow);
-  $("sendBtn").addEventListener("click", onFreeText);
-  $("freeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") onFreeText(); });
-
-  $("endingHomeBtn").addEventListener("click", showHome);
-  $("endingAgainBtn").addEventListener("click", restartStory);
-
-  $("encyBack").addEventListener("click", () => showScreen(lastScreen));
-  $("recordsBack").addEventListener("click", () => showScreen(lastScreen));
-
-  $("sheetClose").addEventListener("click", closeSheet);
-  $("sheetOverlay").addEventListener("click", (e) => { if (e.target === $("sheetOverlay")) closeSheet(); });
-  $("hellToggle").addEventListener("change", (e) => { hellMode = e.target.checked; });
-  $("aiToggle").addEventListener("change", (e) => {
+  on("orderContactBtn", "click", () => startChatDrill(currentPersona));
+  on("orderDetailBtn", "click", () => $("orderDetailSheet").classList.remove("hidden"));
+  on("orderDetailClose", "click", () => $("orderDetailSheet").classList.add("hidden"));
+  on("chatReportBtn", "click", reportFlow);
+  on("chatHangupBtn", "click", hangupFlow);
+  on("sendBtn", "click", onFreeText);
+  on("freeInput", "keydown", (e) => { if (e.key === "Enter") onFreeText(); });
+  on("endingHomeBtn", "click", showHome);
+  on("endingAgainBtn", "click", restartStory);
+  on("encyBack", "click", () => showScreen(lastScreen));
+  on("recordsBack", "click", () => showScreen(lastScreen));
+  on("sheetClose", "click", closeSheet);
+  on("sheetOverlay", "click", (e) => { if (e.target === $("sheetOverlay")) closeSheet(); });
+  on("hellToggle", "change", (e) => { hellMode = e.target.checked; });
+  on("aiToggle", "change", (e) => {
     try { localStorage.setItem(AI_ENABLED_KEY, e.target.checked ? "1" : "0"); } catch (err) {}
     renderAiSettings();
   });
-  $("encyBtn").addEventListener("click", () => { closeSheet(); renderEncyclopedia(); });
-  $("recordsHomeBtn").addEventListener("click", () => { closeSheet(); renderRecords(); });
-});
+  on("encyBtn", "click", () => { closeSheet(); renderEncyclopedia(); });
+  on("recordsHomeBtn", "click", () => { closeSheet(); renderRecords(); });
+}
