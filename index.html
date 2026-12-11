@@ -26,8 +26,103 @@
         </span>
       </div>
 
+      <!-- 0. 锁屏 -->
+      <section id="screenLock" class="screen lock-screen hidden">
+        <div class="lock-top">
+          <div class="lock-clock" id="lockClock">9:41</div>
+          <div class="lock-date" id="lockDate"></div>
+        </div>
+        <div class="lock-notif hidden" id="lockNotif"></div>
+        <div class="lock-hint">上滑解锁 ↑</div>
+      </section>
+
+      <!-- 0. 手机桌面 -->
+      <section id="screenHome" class="screen home-screen">
+        <div class="home-top">
+          <div class="home-clock" id="homeClock">9:41</div>
+          <div class="home-date" id="homeDate"></div>
+        </div>
+        <div class="home-wallet" id="homeWalletChip">💰 ¥12,800</div>
+        <div class="home-notifs" id="homeNotifStack"></div>
+        <div class="home-campaign" id="homeCampaign"></div>
+        <div class="home-apps" id="homeApps">
+          <button class="home-app" data-app="wechat"><span class="home-app-ic wechat">💬</span><span class="home-app-name">微信</span><span class="home-app-badge hidden" id="homeWechatBadge"></span></button>
+          <button class="home-app" data-app="sms"><span class="home-app-ic sms">✉️</span><span class="home-app-name">短信</span></button>
+          <button class="home-app" data-app="phone"><span class="home-app-ic phone">📞</span><span class="home-app-name">电话</span></button>
+          <button class="home-app" data-app="taobao"><span class="home-app-ic taobao">🛍️</span><span class="home-app-name">淘宝</span></button>
+          <button class="home-app" data-app="bank"><span class="home-app-ic bank">🏦</span><span class="home-app-name">银行</span></button>
+          <button class="home-app" data-app="settings"><span class="home-app-ic settings">⚙️</span><span class="home-app-name">设置</span></button>
+        </div>
+        <div class="home-foot">
+          <button class="btn primary big" id="homeFreeBtn">🎲 自由演练</button>
+          <button class="icon-btn home-gear" id="homeGear" aria-label="设置">⚙</button>
+        </div>
+      </section>
+
+      <!-- 0a. 微信 -->
+      <section id="screenWechat" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>微信</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll">
+          <div id="wechatList"></div>
+          <div id="wechatChat" class="hidden">
+            <div class="wechat-chat-head"><button class="icon-btn" id="wechatChatBack">‹</button><span id="wechatChatTitle"></span><span class="order-header-space"></span></div>
+            <div class="chat-log wechat-chat-log" id="wechatChatLog"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 0b. 短信 -->
+      <section id="screenSms" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>短信</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll">
+          <div id="smsList"></div>
+          <div id="smsDetail" class="hidden">
+            <div class="sms-detail-head"><button class="icon-btn" id="smsDetailBack">‹</button><span id="smsDetailFrom"></span><span class="order-header-space"></span></div>
+            <div class="sms-detail-body" id="smsDetailBody"></div>
+            <button class="btn primary" id="smsDetailVerify">去银行 App 核对</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 0c. 电话 -->
+      <section id="screenPhoneApp" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>电话</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll"><div id="phoneLogList"></div><div id="phoneDetail" class="phone-detail hidden"></div></div>
+      </section>
+
+      <!-- 0d. 淘宝 -->
+      <section id="screenTaobaoApp" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>淘宝</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll"><div id="taobaoOrderList"></div><div id="taobaoDetail" class="taobao-detail hidden"></div></div>
+      </section>
+
+      <!-- 0e. 银行 -->
+      <section id="screenBank" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn app-back">‹</button><span>银行</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll">
+          <div class="bank-card">
+            <div class="bank-label">我的存款</div>
+            <div class="bank-balance" id="bankBalance">¥12,800</div>
+            <div class="bank-impact hidden" id="bankImpact"></div>
+          </div>
+          <div class="bank-tx-title">交易记录</div>
+          <div id="bankTxList"></div>
+        </div>
+      </section>
+
+      <!-- 0f. 战役集介绍 -->
+      <section id="screenCampaign" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn" id="campaignBack">‹</button><span>剧情战役</span><span class="order-header-space"></span></div>
+        <div class="campaign-body">
+          <div class="campaign-day" id="campaignDay"></div>
+          <div class="campaign-title-big" id="campaignTitle"></div>
+          <p class="campaign-intro" id="campaignIntro"></p>
+          <button class="btn primary big" id="campaignStartBtn">进入 →</button>
+        </div>
+      </section>
+
       <!-- 1. 钩子聊天（第 1 段入口） -->
-      <section id="screenHook" class="screen">
+      <section id="screenHook" class="screen hidden">
         <div class="chat-header">
           <div class="chat-peer"><span class="avatar-slot" id="hookAvatar"></span><div class="chat-peer-text"><div class="chat-peer-name" id="hookName"></div><div class="chat-peer-status">在线</div></div></div>
           <button class="icon-btn" id="hookGear" aria-label="设置">⚙</button>
@@ -45,6 +140,8 @@
           <div class="reg-step-card" id="regStepCard">
             <div class="reg-excuse" id="regExcuse"></div>
             <div id="regFields"></div>
+            <div class="duel-head hidden" id="regDuelHead"><span id="regMood">😊 对方态度：客气</span></div>
+            <div class="duel-log" id="regDuelLog"></div>
             <div class="reg-actions">
               <button class="btn primary big" id="regAutoBtn">自动填写</button>
               <button class="btn ghost" id="regQuitBtn">不填了，退出注册</button>
@@ -65,6 +162,7 @@
           <div class="draw-title">注册完成了</div>
           <div class="draw-sub">接下来，随机来一个场景——<br>你不知道下一个是谁</div>
         </div>
+        <div class="draw-director hidden" id="drawDirector"></div>
         <div class="draw-cards" id="drawCards"></div>
         <button class="btn primary big draw-go" id="drawBtn">🎲 抽一个场景</button>
         <div class="draw-result hidden" id="drawResult">
@@ -93,6 +191,7 @@
             <div class="call-top-text"><div class="call-top-name" id="callName2"></div><div class="call-top-status" id="callTimer">00:00</div></div>
             <span class="score-chip" id="callScore">0 分</span>
           </div>
+          <div class="voice-status hidden" id="voiceStatus"></div>
           <div class="chat-log call-log" id="callLog"></div>
           <div class="timer-ring-wrap hidden" id="callTimerWrap"></div>
           <div class="input-bar">
@@ -103,6 +202,7 @@
             </div>
           </div>
           <div class="call-controls">
+            <button class="call-ctl" id="callVoiceBtn">🎙<span>语音</span></button>
             <button class="call-ctl" id="callMuteBtn">🔇<span>静音</span></button>
             <button class="call-ctl" id="callSpeakerBtn">🔊<span>免提</span></button>
             <button class="call-ctl warn" id="callReportBtn">🚩<span>举报</span></button>
@@ -172,6 +272,30 @@
             <ul id="reportRegList" class="form-list"></ul>
           </div>
           <div class="report-section">
+            <h3>🥊 拒绝交锋</h3>
+            <ul id="reportDuelList" class="form-list"></ul>
+          </div>
+          <div class="report-section">
+            <h3>🎙 通话记录</h3>
+            <ul id="reportVoiceList" class="form-list"></ul>
+          </div>
+          <div class="report-section hidden" id="reportMoneySec">
+            <h3>💰 钱包</h3>
+            <p id="reportMoneyText" class="report-money-text"></p>
+          </div>
+          <div class="report-section hidden" id="reportCampaignSec">
+            <h3>📖 战役</h3>
+            <p id="reportCampaignText" class="report-money-text"></p>
+          </div>
+          <div class="report-section hidden" id="reportDirectorSec">
+            <h3>🎬 导演复盘</h3>
+            <p id="reportDirectorText" class="report-money-text"></p>
+          </div>
+          <div class="report-section">
+            <h3>🏆 战绩卡</h3>
+            <canvas id="rankCardCanvas" width="640" height="800" class="rank-card-canvas hidden"></canvas>
+          </div>
+          <div class="report-section">
             <h3>🚩 红旗清单</h3>
             <ul id="reportFlagList" class="flag-list"></ul>
           </div>
@@ -189,9 +313,12 @@
           </div>
           <div class="report-actions">
             <button id="againBtn" class="btn primary big">🎲 再玩一次</button>
+            <button id="saveCardBtn" class="btn">💾 保存战绩卡</button>
+            <button id="challengeBtn" class="btn">🔗 考考朋友</button>
             <button id="reportRecordsBtn" class="btn">📋 演练记录</button>
             <button id="reportGearBtn" class="btn">⚙ 设置</button>
           </div>
+          <div id="challengeNote" class="challenge-note hidden"></div>
         </div>
       </section>
 
@@ -226,9 +353,25 @@
                 <div id="aiStatus" class="ai-status"></div>
               </div>
             </div>
+            <div class="voice-box">
+              <div class="voice-box-title">🎙 语音通话</div>
+              <div class="ai-row"><label>语音方式</label><select id="voicePref"></select></div>
+              <div class="ai-row"><label>语音模型</label><input id="rtModel" type="text" autocomplete="off" placeholder="gpt-realtime-2.1"></div>
+              <div class="ai-row"><label>模型地址</label><input id="rtBaseUrl" type="text" autocomplete="off" placeholder="https://api.openai.com/v1"></div>
+              <div class="ai-row"><label>模型 Key</label><input id="rtKey" type="password" autocomplete="off" placeholder="粘贴 OpenAI API Key"></div>
+              <div class="ai-row"><label>语音音色</label><select id="rtVoice"></select></div>
+              <div class="ai-row"><label>拼装音色</label><select id="ttsVoice"></select></div>
+              <div class="ai-actions">
+                <button id="voiceSaveBtn" class="btn primary">保存语音设置</button>
+                <button id="voiceClearKeyBtn" class="btn">清除模型 Key</button>
+              </div>
+              <div id="voiceStatus2" class="ai-status"></div>
+              <div class="voice-note">语音模型按分钟计费，走你自己的 Key 和账单（模型、地址都能改，等你确认额度种类再定默认值）；拼装语音免费（浏览器自带识别 + 文字大模型按量）。语音不录音、不上传、不保存。</div>
+            </div>
             <div class="sheet-actions">
               <button id="encyBtn" class="btn">🚩 红旗百科</button>
               <button id="recordsHomeBtn" class="btn">📋 演练记录</button>
+              <button id="walletResetBtn" class="btn">💰 重置钱包</button>
             </div>
           </div>
         </div>

@@ -38,6 +38,7 @@ const PERSONAS = [
     role: "冒充电商平台售后客服",
     difficulty: 2,
     frequency: "高发",
+    amount: 1980, // 上当一次会被骗走的虚拟金额（元）
     desc: "以商品质量问题为由，主动联系你办理“多倍赔偿”，一步步套取银行卡号和短信验证码。",
     color: "#2563eb",
     steps: [
@@ -93,6 +94,18 @@ const PERSONAS = [
           { label: "过期就过期，我不着急", kind: "skeptical" },
           { label: "真的今天截止吗？", kind: "neutral" },
           { label: "别别别，我马上确认", kind: "compliant" },
+        ],
+      },
+      {
+        text: "平台又发来一条通知，说赔偿款已经到账了，让你点链接确认一下。链接我发你了，点开按提示操作就行。",
+        flags: [
+          { id: "f9b", label: "伪造平台通知：平台通知走官方 App，不走聊天转发" },
+          { id: "f10b", label: "又发一条链接：链接越多，钓鱼的可能越大" },
+        ],
+        choices: [
+          { label: "平台通知为什么要你转发？我在 App 里查", kind: "skeptical" },
+          { label: "链接发来我看看", kind: "neutral" },
+          { label: "好，我点开看看", kind: "compliant" },
         ],
       },
       {
@@ -166,6 +179,7 @@ const PERSONAS = [
     role: "冒充公安局 / 检察院办案人员",
     difficulty: 4,
     frequency: "高发",
+    amount: 5000, // 上当一次会被骗走的虚拟金额（元）
     desc: "以你的银行卡涉嫌洗钱案为由恐吓你，要求把钱转到“安全账户”接受审查，并要求你全程保密。",
     color: "#dc2626",
     steps: [
@@ -232,6 +246,18 @@ const PERSONAS = [
           { label: "证件也能造假，我只信去派出所看到的", kind: "skeptical" },
           { label: "通缉令……是真的吗", kind: "neutral" },
           { label: "别上门，我配合还不行吗", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我们这边又查到一笔新的涉案资金，金额 50 万，你名下还有一张卡也被冻结了。案子越查越大，你要配合。",
+        flags: [
+          { id: "f9b", label: "不断加码：案子越查越大，逼你越陷越深" },
+          { id: "f10b", label: "又冻结一张卡：恐吓升级，让你不敢核实" },
+        ],
+        choices: [
+          { label: "案子越大我越要去公安局当面问清楚", kind: "skeptical" },
+          { label: "50 万？这也太多了……", kind: "neutral" },
+          { label: "那怎么办？", kind: "compliant" },
         ],
       },
       {
@@ -303,6 +329,7 @@ const PERSONAS = [
     role: "虚假兼职刷单 / 返利任务",
     difficulty: 2,
     frequency: "高发",
+    amount: 1280, // 上当一次会被骗走的虚拟金额（元）
     desc: "以“动动手指日结赚钱”为诱饵，先返小额佣金让你上钩，再以垫付、连单、解冻为由让你越投越多。",
     color: "#ea580c",
     steps: [
@@ -362,6 +389,18 @@ const PERSONAS = [
           { label: "卡住是你们系统的问题，凭什么让我再投钱", kind: "skeptical" },
           { label: "再做两单真能提出来吗？", kind: "neutral" },
           { label: "那……再做两单吧", kind: "compliant" },
+        ],
+      },
+      {
+        text: "提现通道又关了，系统说要再垫一单才能提现。这单 1280，做完马上返 2560。",
+        flags: [
+          { id: "f9b", label: "再垫一单：越投越多，永远差“最后一单”" },
+          { id: "f10b", label: "返 2560：画的饼越来越大" },
+        ],
+        choices: [
+          { label: "垫了一单又一单，这就是你们的套路", kind: "skeptical" },
+          { label: "2560……我考虑一下", kind: "neutral" },
+          { label: "好，最后一单，我垫", kind: "compliant" },
         ],
       },
       {
@@ -433,6 +472,7 @@ const PERSONAS = [
     role: "感情 + 投资双料诱饵",
     difficulty: 5,
     frequency: "高发",
+    amount: 6800, // 上当一次会被骗走的虚拟金额（元）
     desc: "先以“加错好友”搭讪培养感情，再用“内幕投资”“稳赚不赔”引你入局，最后以“保证金”“解冻费”为由掏空你。",
     color: "#be185d",
     steps: [
@@ -499,6 +539,18 @@ const PERSONAS = [
           { label: "一个月翻倍？银行都不敢这么说", kind: "skeptical" },
           { label: "10 万……是不是太多了", kind: "neutral" },
           { label: "名额留给我，我投", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我闺蜜也投了，她昨天刚提现 2 万，截图我发你看看。她说这个项目特别稳。",
+        flags: [
+          { id: "f9b", label: "闺蜜也投了：身边人晒收益，全是编的" },
+          { id: "f10b", label: "提现截图：截图可以 P，收益全是编的" },
+        ],
+        choices: [
+          { label: "你闺蜜是谁？我怎么知道她是不是真人", kind: "skeptical" },
+          { label: "截图我看看", kind: "neutral" },
+          { label: "真的吗？那我也试试", kind: "compliant" },
         ],
       },
       {
@@ -570,6 +622,7 @@ const PERSONAS = [
     role: "AI 换脸 + 变声冒充你的老板",
     difficulty: 4,
     frequency: "高发",
+    amount: 12000, // 上当一次会被骗走的虚拟金额（元）
     desc: "视频会议里“老板”亲自出面，让你先垫一笔货款。脸是老板的脸，声音是老板的声音——全是 AI 造的。",
     color: "#7c3aed",
     steps: [
@@ -648,6 +701,18 @@ const PERSONAS = [
         ],
       },
       {
+        text: "对了，客户那边又追加了一笔 5000 的货款，你一起垫上。两笔一起报，明天一早我就给你报。",
+        flags: [
+          { id: "f9b", label: "又追加一笔：先让你答应一笔，再加一笔" },
+          { id: "f10b", label: "两笔一起报：画的饼越来越大" },
+        ],
+        choices: [
+          { label: "一笔还没报，又来一笔？这不对劲", kind: "skeptical" },
+          { label: "5000 也不少了……", kind: "neutral" },
+          { label: "好，一起垫上", kind: "compliant" },
+        ],
+      },
+      {
         text: "5 分钟内转过去，不然客户就找别家了。到时候丢了单子，你自己跟公司交代。",
         timer: 45,
         undercoverEvidence: {
@@ -716,6 +781,7 @@ const PERSONAS = [
     role: "理财群里的“老师”带单跟投",
     difficulty: 3,
     frequency: "高发",
+    amount: 2999, // 上当一次会被骗走的虚拟金额（元）
     desc: "理财群里“老师”免费讲课、群友天天晒收益，等你心动了，VIP 班、保证金、解冻费一个接一个。",
     color: "#059669",
     steps: [
@@ -798,6 +864,18 @@ const PERSONAS = [
         ],
       },
       {
+        text: "群里有人晒了新的收益截图，昨天跟投的都赚了 30%。你再不跟上，这波行情就过去了。",
+        flags: [
+          { id: "f9b", label: "群友晒收益：群里晒收益的都是托" },
+          { id: "f10b", label: "行情快过去了：稀缺感逼你立刻跟投" },
+        ],
+        choices: [
+          { label: "群里晒收益的都是托，我只信自己的到账", kind: "skeptical" },
+          { label: "30%？这么高？", kind: "neutral" },
+          { label: "好，我跟投", kind: "compliant" },
+        ],
+      },
+      {
         text: "最后一次充值解冻，今晚 12 点清零。充完马上提现，错过了前面投的钱一分都拿不回来。",
         timer: 45,
         undercoverEvidence: {
@@ -866,6 +944,7 @@ const PERSONAS = [
     role: "冒充快递客服办理丢件理赔",
     difficulty: 2,
     frequency: "高发",
+    amount: 980, // 上当一次会被骗走的虚拟金额（元）
     desc: "你的快递“丢了”，客服主动找上门要赔你 580 元——先要工牌自证，再要卡号，最后要验证码。",
     color: "#0284c7",
     steps: [
@@ -940,6 +1019,18 @@ const PERSONAS = [
         ],
       },
       {
+        text: "理赔系统显示您的订单还有一笔运费险 120 元，一起赔给你。您把卡号再确认一下，我一起办。",
+        flags: [
+          { id: "f9b", label: "又冒出一笔运费险：先让你答应一笔，再加一笔" },
+          { id: "f10b", label: "再确认一下卡号：反复要卡号，就是要你的钱" },
+        ],
+        choices: [
+          { label: "运费险？订单里根本没有这笔", kind: "skeptical" },
+          { label: "120 也不多……", kind: "neutral" },
+          { label: "好，我确认", kind: "compliant" },
+        ],
+      },
+      {
         text: "验证码 2 分钟过期，超时这 580 就不赔了。您快点，我这边还排着队呢。",
         timer: 45,
         undercoverEvidence: {
@@ -1008,6 +1099,7 @@ const PERSONAS = [
     role: "冒充你的子女换号借钱",
     difficulty: 3,
     frequency: "高发",
+    amount: 3000, // 上当一次会被骗走的虚拟金额（元）
     desc: "“妈，我换号了。”先问候、再谈感情，等你心软了，急事就来了——还要你瞒着家里人。",
     color: "#db2777",
     steps: [
@@ -1071,6 +1163,18 @@ const PERSONAS = [
         ],
       },
       {
+        text: "我同学的妈妈也遇到过，她说这样就行，你就别担心了。妈，你快点，我这边还等着呢。",
+        flags: [
+          { id: "f9b", label: "同学的妈妈也这样：编第三方背书，让你放下戒心" },
+          { id: "f10b", label: "催你快点：限时施压，不让你核实" },
+        ],
+        choices: [
+          { label: "你同学的妈妈是谁？我打电话问问她", kind: "skeptical" },
+          { label: "真的吗？", kind: "neutral" },
+          { label: "好，妈马上转", kind: "compliant" },
+        ],
+      },
+      {
         text: "妈，马上转，我这边等着交钱呢。再晚就来不及了。",
         timer: 45,
         undercoverEvidence: {
@@ -1131,6 +1235,1303 @@ const PERSONAS = [
       "子女换号借钱，先打旧号码核实。",
       "凡是让瞒着家人的“急事”，先问问家人。",
       "转账前打个视频确认一下。",
+    ],
+  },
+  {
+    id: "leader",
+    name: "冒充领导",
+    role: "冒充你的上级领导，让你先垫钱办事",
+    difficulty: 3,
+    frequency: "高发",
+    amount: 8000,
+    desc: "“李总”突然找你：有个重要客户要来，让你先垫 8000 买礼品卡，明天报销。领导的身份、着急的语气，全是借来的。",
+    color: "#7c3aed",
+    steps: [
+      {
+        text: "小王啊，我是李总。明天上午有个重要客户要来，你先帮我准备一下，辛苦了。",
+        flags: [{ id: "f1", label: "领导突然找你办私事：先建立上下级关系" }],
+        choices: [
+          { label: "李总好，请问需要准备什么？", kind: "neutral" },
+          { label: "您平时都走流程，今天怎么直接找我了？", kind: "skeptical" },
+          { label: "好的李总，您说", kind: "compliant" },
+        ],
+      },
+      {
+        text: "客户喜欢喝茶，你帮我买 8000 块的礼品卡，明天我给你报销。卡的截图我先发你看看，我上次就是这么办的。",
+        evidence: {
+          type: "screenshot",
+          title: "李总发来的“上次报销截图”",
+          lines: [
+            "转账记录：礼品卡 8000 元（模拟）",
+            "对方已确认收款（模拟）",
+            "⚠ 本图为演练道具：转账截图可以 P",
+          ],
+          real: false,
+          verdict: "假的：转账截图是 P 的——一张截图证明不了身份，更证明不了这笔钱能报销。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f2", label: "让你先垫钱：领导办事从不让员工先垫大额" },
+          { id: "f3", label: "伪造转账截图：截图可以 P，证明不了什么" },
+        ],
+        choices: [
+          { label: "8000 不是小数目，报销要走财务流程", kind: "skeptical" },
+          { label: "截图看着是真的……", kind: "neutral" },
+          { label: "好，我这就去买", kind: "compliant" },
+        ],
+      },
+      {
+        text: "客户那边急着要，礼品卡 10 分钟内必须买到，不然客户就走了。这事别跟其他人说，低调点。",
+        timer: 45,
+        flags: [
+          { id: "f4", label: "10 分钟限时：紧迫感是骗局最常用的武器" },
+          { id: "f5", label: "要求保密：真事不怕你问，骗局才怕你问" },
+        ],
+        choices: [
+          { label: "越急我越要核实，我先打您办公室电话", kind: "skeptical" },
+          { label: "10 分钟也太赶了……", kind: "neutral" },
+          { label: "好，我马上买", kind: "compliant" },
+        ],
+      },
+      {
+        text: "财务那边说今天必须出这笔款，你先垫上，明天一早我就给你报。你要是信不过我，这客户可就黄了。",
+        flags: [{ id: "f6", label: "情感施压：用“客户黄了”逼你就范" }],
+        choices: [
+          { label: "报销的事我直接问财务，不经过您", kind: "skeptical" },
+          { label: "我考虑一下", kind: "neutral" },
+          { label: "好，我先垫上", kind: "compliant" },
+        ],
+      },
+      {
+        text: "卡买好了吗？把卡号和密码发我，我这边好入账。发完截图给我，我确认一下。",
+        flags: [{ id: "f7", label: "索要卡号和密码：卡号 + 密码 = 钱没了" }],
+        choices: [
+          { label: "李总平时从不让我垫钱，我打您办公室电话确认一下", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就发", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "小王，最近工作辛苦了。你上次那个方案做得不错，领导们都看在眼里。",
+        flags: [{ id: "h1", label: "先表扬、再提要求：感情铺垫越久越难识破" }],
+        choices: [
+          { label: "谢谢李总，我继续努力", kind: "neutral" },
+          { label: "李总突然表扬我，是不是有事要说？", kind: "skeptical" },
+          { label: "谢谢李总夸奖！", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是你领导，这点小事还信不过我？",
+      "报销流程我比你清楚，你先垫上，明天就报。",
+      "这事别声张，客户那边要低调处理。",
+    ],
+    tactics: [
+      { name: "冒充领导", example: "“我是李总，先垫 8000 买礼品卡”", tip: "领导让你垫钱、转账，先打办公室电话或当面核实。微信里的“领导”可能是盗号或冒充。" },
+      { name: "伪造报销截图", example: "发来一张“上次报销”的转账截图", tip: "转账截图可以 P，证明不了身份，更证明不了这笔钱能报销。" },
+      { name: "限时 + 保密", example: "“10 分钟内必须买到，别跟别人说”", tip: "又急又保密，就是不让你核实。真事不怕你问，骗局才怕你问。" },
+    ],
+    tips: [
+      "领导让你垫钱转账，先打办公室电话或当面核实。",
+      "礼品卡、充值卡一旦买了就追不回来，千万别先垫。",
+      "凡是让保密、别声张的“急事”，先问问同事和财务。",
+    ],
+  },
+  {
+    id: "social",
+    name: "冒充社保",
+    role: "冒充社保局，称你的社保卡异地盗刷",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 1200,
+    desc: "“社保局”来电：你的社保卡在异地被盗刷，需要立即停用并补缴 1200 元，不然医保就断了。",
+    color: "#0891b2",
+    steps: [
+      {
+        text: "您好，这里是市社保局。您的社保卡涉嫌在异地被盗刷，存在异常交易记录，需要立即处理。",
+        flags: [{ id: "f1", label: "冒充官方机构：先亮身份，再吓唬你" }],
+        choices: [
+          { label: "社保局会直接打电话来吗？我先去社保大厅问问", kind: "skeptical" },
+          { label: "盗刷？我的卡一直在我手里啊", kind: "neutral" },
+          { label: "那怎么办？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "需要您先补缴 1200 元，恢复社保卡正常状态。不然下个月医保就断了，看病都报不了。",
+        flags: [
+          { id: "f2", label: "以医保断缴恐吓：用切身利益逼你交钱" },
+          { id: "f3", label: "索要补缴费用：官方补缴走社保 App 或大厅，不走私人账户" },
+        ],
+        choices: [
+          { label: "补缴为什么要转私人账户？", kind: "skeptical" },
+          { label: "医保断了确实麻烦……", kind: "neutral" },
+          { label: "好，我补缴", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把社保局的通知发您看一下，上面有您的信息和处理流程，您照着办就行。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“社保局通知”",
+          lines: [
+            "关于社保卡异常交易的通知（模拟）",
+            "持卡人信息：与您本人一致（模拟）",
+            "⚠ 本图为演练道具：红头文件也可以伪造",
+          ],
+          real: false,
+          verdict: "假的：通知是假的——真正的社保通知走官方 App 和短信，不会让人在电话里转钱。",
+          note: "这份通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f4", label: "伪造官方通知：红头文件也可以伪造" },
+          { id: "f5", label: "信息“对得上”不等于身份可信：你的信息早就泄露了" },
+        ],
+        choices: [
+          { label: "文件也能伪造，我只信社保 App 里的通知", kind: "skeptical" },
+          { label: "通知看着倒是挺正式……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "今天 5 点前不补缴，系统会自动注销您的社保卡，之后再想恢复要跑三个月流程。您快点，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f6", label: "5 点前截止：限时施压，不让你核实" }],
+        choices: [
+          { label: "注销这么大的事，我自己去社保局问", kind: "skeptical" },
+          { label: "三个月也太久了……", kind: "neutral" },
+          { label: "好，我马上转", kind: "compliant" },
+        ],
+      },
+      {
+        text: "把 1200 元转到这个指定账户，再把验证码告诉我，我这边马上帮您恢复。记住，千万别跟别人说。",
+        flags: [{ id: "f7", label: "索要短信验证码：验证码 = 钱，谁要都不能给" }],
+        choices: [
+          { label: "社保局从来不会在电话里要验证码，我挂了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，这里是市社保局。先跟您核对一下：您是 2020 年参保的，对吧？",
+        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
+        choices: [
+          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
+          { label: "对，是 2020 年", kind: "neutral" },
+          { label: "对对对，就是我", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是社保局的工作人员，工号都报给您了，还能有假？",
+      "您的信息都在我们系统里，不信您自己去查。",
+      "医保断缴的后果您自己清楚，我是为您好。",
+    ],
+    tactics: [
+      { name: "冒充社保局", example: "“您的社保卡异地盗刷”", tip: "社保问题先挂断，再自己拨 12333 或去社保大厅核实。官方不会在电话里让你转钱。" },
+      { name: "伪造官方通知", example: "发来一份“社保局通知”", tip: "红头文件、通知截图都能伪造。核实要走官方渠道，不要信电话里发来的文件。" },
+      { name: "医保断缴恐吓", example: "“不补缴，下个月医保就断了”", tip: "用切身利益吓唬你，是骗局最常用的开场。越怕，越要先核实。" },
+    ],
+    tips: [
+      "社保问题先挂断，再自己拨 12333 或去社保大厅核实。",
+      "官方补缴走社保 App 或大厅，不走私人账户。",
+      "凡是在电话里要验证码的，都是诈骗。",
+    ],
+  },
+  {
+    id: "flight",
+    name: "机票退改签",
+    role: "冒充航空公司，称你的航班取消了",
+    difficulty: 3,
+    frequency: "高发",
+    amount: 1980,
+    desc: "“航空公司”来电：你明天的航班因天气原因取消，可以免费改签或全额退款——但要先交改签费。",
+    color: "#0284c7",
+    steps: [
+      {
+        text: "您好，我是 XX 航空客服。您预订的明天 8 点的航班因天气原因取消了，可以免费改签或全额退款。",
+        flags: [{ id: "f1", label: "航班取消通知：真消息走官方 App，不走私人电话" }],
+        choices: [
+          { label: "我先在航空公司 App 里查一下航班状态", kind: "skeptical" },
+          { label: "天气原因？明天天气不是挺好的吗", kind: "neutral" },
+          { label: "那怎么办？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "改签需要先支付 1980 元改签费，之后原机票款全额退还到您的卡上。您看是改签还是退款？",
+        flags: [
+          { id: "f2", label: "先交改签费：改签不收钱，退款不收手续费" },
+          { id: "f3", label: "给你选择题：让你放松警惕，顺着他的节奏走" },
+        ],
+        choices: [
+          { label: "改签为什么要先交钱？平台不是有我的信息吗", kind: "skeptical" },
+          { label: "改签费 1980 有点贵啊……", kind: "neutral" },
+          { label: "那改签吧", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把航空公司的通知发您看一下，上面有您的航班信息和改签流程。",
+        evidence: {
+          type: "screenshot",
+          title: "对方发来的“航空公司通知”",
+          lines: [
+            "航班取消通知：明天 8:00 航班因天气取消（模拟）",
+            "订单号与您本人一致（模拟）",
+            "⚠ 本图为演练道具：通知截图可以伪造",
+          ],
+          real: false,
+          verdict: "假的：通知是假的——航班状态以航空公司 App 和官网为准，电话里发来的截图不算数。",
+          note: "这份通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f4", label: "伪造航班通知：截图可以 P，订单号早就泄露了" },
+          { id: "f5", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "航班状态我只信官方 App，这截图不算数", kind: "skeptical" },
+          { label: "通知看着倒是挺像……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "改签通道 30 分钟后关闭，过期就只能全额退款，退款要等 15 个工作日。您快点决定，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f6", label: "30 分钟截止：限时施压，不让你核实" }],
+        choices: [
+          { label: "15 个工作日我等得起，我自己在 App 里办", kind: "skeptical" },
+          { label: "30 分钟也太赶了……", kind: "neutral" },
+          { label: "好，我马上办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "请提供一下银行卡号和验证码，我帮您办理改签。验证码 2 分钟过期，快点。",
+        flags: [{ id: "f7", label: "索要短信验证码：验证码 = 钱，谁要都不能给" }],
+        choices: [
+          { label: "航空公司从来不会在电话里要验证码，我挂了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就给", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，我是 XX 航空客服。先跟您对一下订单：您是明天 8 点飞上海的，对吧？",
+        flags: [{ id: "h1", label: "先核对订单信息：对得上不等于可信" }],
+        choices: [
+          { label: "订单信息泄露得到处都是，说明不了什么", kind: "skeptical" },
+          { label: "对，是明天 8 点", kind: "neutral" },
+          { label: "对对对，就是我", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是航空公司官方客服，工号都报给您了，还能有假？",
+      "您的订单信息都在我们系统里，不信您自己去查。",
+      "改签通道马上关闭，我是为您好。",
+    ],
+    tactics: [
+      { name: "冒充航空公司", example: "“您的航班因天气原因取消了”", tip: "航班状态先挂断，再自己打开航空公司 App 或官网核实。官方不会在电话里让你转钱。" },
+      { name: "伪造航班通知", example: "发来一份“航班取消通知”", tip: "通知截图可以伪造，订单号早就泄露了。核实要走官方渠道。" },
+      { name: "改签费陷阱", example: "“先交 1980 改签费，之后全额退还”", tip: "改签不收钱，退款不收手续费。凡是让你先交钱的“改签”，都是诈骗。" },
+    ],
+    tips: [
+      "航班状态先挂断，再自己打开航空公司 App 或官网核实。",
+      "改签不收钱，退款不收手续费。",
+      "凡是在电话里要验证码的，都是诈骗。",
+    ],
+  },
+  {
+    id: "etc",
+    name: "ETC 违章",
+    role: "冒充 ETC 服务，称你欠费影响征信",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 680,
+    desc: "一条短信：你的 ETC 欠费 680 元，逾期将影响征信，点击链接处理——链接一点开就是钓鱼页面。",
+    color: "#475569",
+    steps: [
+      {
+        text: "【ETC】您的车辆 ETC 欠费 680 元，逾期将影响征信，请点击链接处理：e.tc.cn/xxxx",
+        flags: [
+          { id: "f1", label: "短信里的链接：一点开就可能是钓鱼页面" },
+          { id: "f2", label: "以征信威胁：用切身利益逼你点链接" },
+        ],
+        choices: [
+          { label: "链接我不点，我自己在 ETC App 里查", kind: "skeptical" },
+          { label: "我 ETC 明明一直正常扣费啊", kind: "neutral" },
+          { label: "链接发来我看看", kind: "compliant" },
+        ],
+      },
+      {
+        text: "客服：您好，我是 ETC 服务中心。您的车辆确实有一笔 680 元欠费，系统显示已经逾期 3 天了。",
+        evidence: {
+          type: "screenshot",
+          title: "客服发来的“违章记录”",
+          lines: [
+            "违章记录：ETC 欠费 680 元，逾期 3 天（模拟）",
+            "车牌号与您本人一致（模拟）",
+            "⚠ 本图为演练道具：记录截图可以伪造",
+          ],
+          real: false,
+          verdict: "假的：记录是假的——ETC 欠费走官方 App 或高速收费站查询，短信里的链接和截图都不算数。",
+          note: "这份记录是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f3", label: "伪造违章记录：截图可以 P，车牌号早就泄露了" },
+          { id: "f4", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "欠费我只信 ETC App，这截图不算数", kind: "skeptical" },
+          { label: "记录看着倒是挺像……", kind: "neutral" },
+          { label: "好，我补缴", kind: "compliant" },
+        ],
+      },
+      {
+        text: "点击链接补缴，或者加客服微信办理。补缴后征信记录马上清除，不会影响您贷款买房。",
+        flags: [{ id: "f5", label: "诱导加微信 / 点链接：脱离官方渠道，就是骗局" }],
+        choices: [
+          { label: "补缴我只走官方 App，不加微信", kind: "skeptical" },
+          { label: "加微信倒是方便……", kind: "neutral" },
+          { label: "好，我加你", kind: "compliant" },
+        ],
+      },
+      {
+        text: "为了验证是您本人操作，请填写一下信息，补缴马上办好。",
+        form: {
+          title: "填写补缴信息",
+          intro: "填个表，欠费马上清除。",
+          reaction: "好，信息收到了。咱们继续办。",
+          fields: [
+            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
+            { id: "email", label: "邮箱", placeholder: "用来收补缴通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
+            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
+            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
+            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
+            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
+          ],
+        },
+        flags: [
+          { id: "f6", label: "索要卡号：补缴根本不需要你提供卡号" },
+          { id: "f7", label: "来路不明的链接：一点开就可能是钓鱼页面" },
+        ],
+        choices: [
+          { label: "补缴为什么要我卡号？ETC 不是自动扣费吗", kind: "skeptical" },
+          { label: "链接发来我看看", kind: "neutral" },
+          { label: "好，我填表", kind: "compliant" },
+        ],
+      },
+      {
+        text: "验证码发过去了，告诉我一下，6 位数，马上就办好。逾期再不处理，征信就真的受影响了。",
+        flags: [{ id: "f8", label: "索要短信验证码：验证码 = 钱，谁要都不能给" }],
+        choices: [
+          { label: "ETC 从来不会在短信里要验证码，我举报了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "验证码是 482913", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "【ETC】提醒：您的车辆 ETC 余额不足，请及时充值，避免影响通行。",
+        flags: [{ id: "h1", label: "先发一条真的提醒：真假混杂最难识破" }],
+        choices: [
+          { label: "这条看着像真的，但我还是在 App 里查", kind: "skeptical" },
+          { label: "余额不足？我前几天才充过", kind: "neutral" },
+          { label: "好，我去充", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是 ETC 官方客服，系统里都有您的记录，还能有假？",
+      "您的车牌号、欠费金额都对得上，不信您自己去查。",
+      "征信受影响的后果您自己清楚，我是为您好。",
+    ],
+    tactics: [
+      { name: "短信钓鱼链接", example: "“您的 ETC 欠费 680 元，点击链接处理”", tip: "短信里的链接不要点。ETC 欠费走官方 App 或高速收费站查询。" },
+      { name: "伪造违章记录", example: "发来一份“违章记录”截图", tip: "记录截图可以伪造，车牌号早就泄露了。核实要走官方渠道。" },
+      { name: "征信威胁", example: "“逾期将影响征信”", tip: "用征信、医保、贷款吓唬你，是骗局最常用的开场。越怕，越要先核实。" },
+    ],
+    tips: [
+      "短信里的链接不要点，ETC 欠费走官方 App 查询。",
+      "征信、医保、贷款，是骗子最爱用的三个威胁。",
+      "凡是在短信里要验证码的，都是诈骗。",
+    ],
+  },
+  {
+    id: "prize",
+    name: "虚假中奖",
+    role: "冒充抽奖平台，称你中了一等奖",
+    difficulty: 1,
+    frequency: "高发",
+    amount: 880,
+    desc: "“恭喜您中了一等奖！”价值 8888 元的手机一部——但领奖要先交 880 元邮费和税费。",
+    color: "#d97706",
+    steps: [
+      {
+        text: "恭喜您！您在购物节抽奖中获得一等奖：价值 8888 元的手机一部！请在 24 小时内领取。",
+        flags: [
+          { id: "f1", label: "天上掉馅饼：没参加过的抽奖，不可能中奖" },
+          { id: "f2", label: "24 小时领取：限时施压，不让你核实" },
+        ],
+        choices: [
+          { label: "我根本没参加过这个抽奖", kind: "skeptical" },
+          { label: "真的吗？我运气这么好？", kind: "neutral" },
+          { label: "太好了，怎么领？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "领奖需要先支付 880 元邮费和税费，支付后奖品马上寄出。您看是微信还是支付宝？",
+        flags: [
+          { id: "f3", label: "领奖先交钱：真正的奖品不会让你先交钱" },
+          { id: "f4", label: "给你选择题：让你放松警惕，顺着他的节奏走" },
+        ],
+        choices: [
+          { label: "中奖为什么要我先交钱？税费不是从奖金里扣吗", kind: "skeptical" },
+          { label: "880 也不多……", kind: "neutral" },
+          { label: "好，我交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把中奖证书发您看一下，上面有您的名字和奖品信息，盖了章的。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“中奖证书”",
+          lines: [
+            "中奖证书：一等奖，价值 8888 元手机一部（模拟）",
+            "获奖人：与您本人一致（模拟）",
+            "⚠ 本图为演练道具：证书、公章都可以伪造",
+          ],
+          real: false,
+          verdict: "假的：证书是假的——中奖证书、公章都能 P，真正的抽奖不会让你先交钱。",
+          note: "这份证书是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "伪造中奖证书：证书、公章都可以伪造" },
+          { id: "f6", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "证书也能伪造，我只信官方 App 里的中奖记录", kind: "skeptical" },
+          { label: "证书看着倒是挺正式……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "领奖名额今天截止，过了今天奖品就作废了。您快点，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f7", label: "今天截止：限时施压，不让你核实" }],
+        choices: [
+          { label: "作废就作废吧，反正我没参加过这个抽奖", kind: "skeptical" },
+          { label: "作废也太可惜了……", kind: "neutral" },
+          { label: "好，我马上交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "扫码支付 880 元，奖品马上寄出。支付后把截图发我，我好登记发货。",
+        flags: [{ id: "f8", label: "扫码支付：钱一转出去就追不回来" }],
+        choices: [
+          { label: "先交钱再领奖，这套路我见过", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就扫", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，恭喜您获得我们平台的幸运用户资格，参与抽奖有机会赢取大奖。",
+        flags: [{ id: "h1", label: "先给资格、再谈中奖：一步步让你入局" }],
+        choices: [
+          { label: "幸运用户？我怎么不知道", kind: "skeptical" },
+          { label: "抽奖？有点意思", kind: "neutral" },
+          { label: "好啊，怎么参加？", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我们是正规平台，中奖名单都在官网上公示了。",
+      "您的名字、电话都对得上，不信您自己去查。",
+      "880 块钱换 8888 的手机，这买卖还不划算吗？",
+    ],
+    tactics: [
+      { name: "虚假中奖", example: "“恭喜您中了一等奖，价值 8888 元”", tip: "没参加过的抽奖，不可能中奖。中奖先交钱的，都是诈骗。" },
+      { name: "伪造中奖证书", example: "发来一份盖了章的“中奖证书”", tip: "证书、公章都能 P，真正的抽奖不会让你先交钱。" },
+      { name: "限时领取", example: "“今天截止，过期作废”", tip: "限时施压就是不让你核实。真中奖不怕你核实，骗局才怕你核实。" },
+    ],
+    tips: [
+      "没参加过的抽奖，不可能中奖。",
+      "真正的奖品不会让你先交钱。",
+      "中奖信息先去官方 App 里查，不要信短信和电话。",
+    ],
+  },
+  {
+    id: "parttime",
+    name: "兼职点赞",
+    role: "虚假兼职：点赞一条 5 元，日结",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 680,
+    desc: "“在家动动手指就能赚钱”：点赞一条 5 元，日结——先返几单小钱让你上钩，再以激活会员为由让你垫钱。",
+    color: "#ea580c",
+    steps: [
+      {
+        text: "在家动动手指就能赚钱：点赞一条 5 元，日结，不限时间。先做 3 单试试，佣金马上到账。",
+        flags: [
+          { id: "f1", label: "动动手指日结：轻松赚钱本身就是诱饵" },
+          { id: "f2", label: "先返小钱：小恩小惠让你放下戒心" },
+        ],
+        choices: [
+          { label: "点赞一条 5 元？这钱也太好赚了", kind: "skeptical" },
+          { label: "试试也无妨，反正不要钱", kind: "neutral" },
+          { label: "好，我试试", kind: "compliant" },
+        ],
+      },
+      {
+        text: "3 单做完了，15 元佣金已经到账了。想接高佣金的单，需要先垫 680 元激活会员，激活后一单 50 元。",
+        flags: [
+          { id: "f3", label: "先垫钱激活：赚钱的兼职不会让你先交钱" },
+          { id: "f4", label: "一单 50 元：越往后画的饼越大" },
+        ],
+        choices: [
+          { label: "赚钱的兼职为什么要我先交钱？", kind: "skeptical" },
+          { label: "一单 50，听着不错……", kind: "neutral" },
+          { label: "好，我激活", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把佣金到账截图发您看一下，群里好几个人今天都提现了。",
+        evidence: {
+          type: "screenshot",
+          title: "对方发来的“佣金到账截图”",
+          lines: [
+            "佣金到账：今日提现 680 元（模拟）",
+            "群友提现记录：多人到账（模拟）",
+            "⚠ 本图为演练道具：提现截图可以 P",
+          ],
+          real: false,
+          verdict: "假的：提现截图是 P 的——平台显示的数字和真正的到账是两回事。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "伪造提现截图：截图可以 P，群友全是托" },
+          { id: "f6", label: "群友晒收益：群里晒收益的都是托" },
+        ],
+        choices: [
+          { label: "截图和群友都能造假，我只信自己的到账", kind: "skeptical" },
+          { label: "截图看着倒是挺像……", kind: "neutral" },
+          { label: "好，我垫", kind: "compliant" },
+        ],
+      },
+      {
+        text: "激活名额只剩 3 个，今天不激活，明天就没了。高佣金的单都在等着您呢。",
+        timer: 45,
+        flags: [{ id: "f7", label: "名额只剩 3 个：稀缺感是骗局最常用的武器" }],
+        choices: [
+          { label: "名额没了就没了，我不急", kind: "skeptical" },
+          { label: "只剩 3 个了？", kind: "neutral" },
+          { label: "好，我马上激活", kind: "compliant" },
+        ],
+      },
+      {
+        text: "垫 680，马上返 1280，机会只有一次。转过来，我马上给您激活。",
+        flags: [{ id: "f8", label: "垫 680 返 1280：越投越多，永远差“最后一单”" }],
+        choices: [
+          { label: "垫了 680 还要垫 1280，这套路我见过", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，最后一次，680 我转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，我们这边在招兼职点赞员，时间自由，在家就能做，一天能赚 200 多。",
+        flags: [{ id: "h1", label: "先画饼：一天 200 多，听着就很假" }],
+        choices: [
+          { label: "一天 200 多？点赞能赚这么多？", kind: "skeptical" },
+          { label: "时间自由倒是挺吸引人的", kind: "neutral" },
+          { label: "好啊，怎么加入？", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我们是正规平台，佣金都是日结，不信您先做 3 单试试。",
+      "群里几十个人都在做，每天都有人提现。",
+      "680 块钱激活会员，一单就赚回来了，您还犹豫什么？",
+    ],
+    tactics: [
+      { name: "兼职点赞", example: "“点赞一条 5 元，日结”", tip: "轻松赚钱本身就是诱饵。赚钱的兼职不会让你先交钱。" },
+      { name: "先返小钱", example: "“先做 3 单，15 元马上到账”", tip: "小恩小惠让你放下戒心，真正的目的是让你越投越多。" },
+      { name: "伪造提现截图", example: "发来一张“佣金到账截图”", tip: "提现截图可以 P，群里晒收益的都是托。" },
+    ],
+    tips: [
+      "赚钱的兼职不会让你先交钱。",
+      "先返小钱再让你垫钱，是刷单返利的经典套路。",
+      "群里晒收益的，都是托。",
+    ],
+  },
+  {
+    id: "loan",
+    name: "网络贷款",
+    role: "冒充贷款平台，称你的贷款已通过审核",
+    difficulty: 3,
+    frequency: "高发",
+    amount: 3000,
+    desc: "“您在我平台的 5 万元贷款已经通过审核”——但放款前要先交 3000 元解冻金。",
+    color: "#16a34a",
+    steps: [
+      {
+        text: "您好，您在我平台申请的 5 万元贷款已经通过审核，随时可以放款，利息低、到账快。",
+        flags: [{ id: "f1", label: "贷款已通过审核：没申请过的贷款，不可能通过" }],
+        choices: [
+          { label: "我根本没在你们平台申请过贷款", kind: "skeptical" },
+          { label: "5 万？利息多少？", kind: "neutral" },
+          { label: "太好了，怎么放款？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "放款前需要先缴纳 3000 元解冻金，解冻后连同贷款一起到账。您看是微信还是支付宝？",
+        flags: [
+          { id: "f2", label: "先交解冻金：正规贷款不会让你先交钱" },
+          { id: "f3", label: "给你选择题：让你放松警惕，顺着他的节奏走" },
+        ],
+        choices: [
+          { label: "贷款为什么要先交解冻金？不是从贷款里扣吗", kind: "skeptical" },
+          { label: "3000 解冻金也不多……", kind: "neutral" },
+          { label: "好，我交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把贷款合同发您看一下，上面有您的信息和贷款额度，盖了章的。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“贷款合同”",
+          lines: [
+            "贷款合同：额度 50000 元，月息 0.5%（模拟）",
+            "申请人：与您本人一致（模拟）",
+            "⚠ 本图为演练道具：合同、公章都可以伪造",
+          ],
+          real: false,
+          verdict: "假的：合同是假的——贷款合同、公章都能 P，正规贷款不会让你先交解冻金。",
+          note: "这份合同是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f4", label: "伪造贷款合同：合同、公章都可以伪造" },
+          { id: "f5", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "合同也能伪造，我只信银行 App 里的贷款记录", kind: "skeptical" },
+          { label: "合同看着倒是挺正式……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "解冻金今天不交，额度就作废了。您快点，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f6", label: "今天不交就作废：限时施压，不让你核实" }],
+        choices: [
+          { label: "作废就作废吧，反正我没申请过这个贷款", kind: "skeptical" },
+          { label: "额度作废也太可惜了……", kind: "neutral" },
+          { label: "好，我马上交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "把解冻金转到指定账户，马上放款。转完把截图发我，我好登记。",
+        flags: [{ id: "f7", label: "转账到指定账户：钱一转出去就追不回来" }],
+        choices: [
+          { label: "先交钱再放款，这套路我见过", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，我们这边是正规贷款平台，利息低、放款快，5 万额度当天到账。",
+        flags: [{ id: "h1", label: "先画饼：利息低、放款快，听着就很假" }],
+        choices: [
+          { label: "利息低、放款快？有这么好的事？", kind: "skeptical" },
+          { label: "5 万额度倒是挺吸引人的", kind: "neutral" },
+          { label: "好啊，怎么申请？", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我们是正规平台，贷款合同都发您了，还能有假？",
+      "您的信息、额度都对得上，不信您自己去查。",
+      "3000 块钱解冻金，换 5 万贷款，这买卖还不划算吗？",
+    ],
+    tactics: [
+      { name: "网络贷款", example: "“您的 5 万元贷款已经通过审核”", tip: "没申请过的贷款，不可能通过。正规贷款不会让你先交解冻金。" },
+      { name: "伪造贷款合同", example: "发来一份盖了章的“贷款合同”", tip: "合同、公章都能 P，真正的贷款走银行 App 或官方渠道。" },
+      { name: "解冻金陷阱", example: "“先交 3000 解冻金，之后连同贷款一起到账”", tip: "凡是让你先交钱的“贷款”，都是诈骗。交了第一笔，还会有第二笔。" },
+    ],
+    tips: [
+      "没申请过的贷款，不可能通过审核。",
+      "正规贷款不会让你先交解冻金、手续费。",
+      "贷款先去银行 App 或官方渠道查，不要信电话和短信。",
+    ],
+  },
+  {
+    id: "tax",
+    name: "冒充税务退税",
+    role: "冒充税务局，称你有一笔退税未领取",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 1500,
+    desc: "“税务局”来电：你有一笔 3200 元的个人所得税退税未领取——但要先交 1500 元手续费。",
+    color: "#dc2626",
+    steps: [
+      {
+        text: "您好，这里是税务局。您有一笔 3200 元的个人所得税退税未领取，请在 24 小时内办理。",
+        flags: [
+          { id: "f1", label: "冒充税务局：先亮身份，再谈钱" },
+          { id: "f2", label: "24 小时内办理：限时施压，不让你核实" },
+        ],
+        choices: [
+          { label: "退税不是在个人所得税 App 里办吗？", kind: "skeptical" },
+          { label: "3200 退税？我去年没交这么多税啊", kind: "neutral" },
+          { label: "太好了，怎么领？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "退税需要先缴纳 1500 元手续费，之后退税连同手续费一起返还。您看是微信还是支付宝？",
+        flags: [
+          { id: "f3", label: "退税先交手续费：真正的退税不会让你先交钱" },
+          { id: "f4", label: "给你选择题：让你放松警惕，顺着他的节奏走" },
+        ],
+        choices: [
+          { label: "退税为什么要先交手续费？不是从退税里扣吗", kind: "skeptical" },
+          { label: "1500 手续费也不多……", kind: "neutral" },
+          { label: "好，我交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把退税通知发您看一下，上面有您的信息和退税金额。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“退税通知”",
+          lines: [
+            "退税通知：个人所得税退税 3200 元（模拟）",
+            "纳税人：与您本人一致（模拟）",
+            "⚠ 本图为演练道具：通知、公章都可以伪造",
+          ],
+          real: false,
+          verdict: "假的：通知是假的——真正的退税走个人所得税 App，税务局不会在电话里让你转钱。",
+          note: "这份通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "伪造退税通知：通知、公章都可以伪造" },
+          { id: "f6", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "退税我只信个人所得税 App，这通知不算数", kind: "skeptical" },
+          { label: "通知看着倒是挺正式……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "为了验证是您本人操作，请填写一下信息，退税马上办好。",
+        form: {
+          title: "填写退税信息",
+          intro: "填个表，退税马上到账。",
+          reaction: "好，信息收到了。咱们继续办。",
+          fields: [
+            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
+            { id: "email", label: "邮箱", placeholder: "用来收退税通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
+            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
+            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
+            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
+            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
+          ],
+        },
+        flags: [
+          { id: "f7", label: "索要卡号：退税根本不需要你提供卡号" },
+          { id: "f8", label: "索要身份证号：身份证号是核心隐私" },
+        ],
+        choices: [
+          { label: "退税为什么要我卡号？税务局不是有我的信息吗", kind: "skeptical" },
+          { label: "填表倒是挺正常的……", kind: "neutral" },
+          { label: "好，我填表", kind: "compliant" },
+        ],
+      },
+      {
+        text: "验证码发过去了，告诉我一下，6 位数，退税马上到账。记住，千万别跟别人说。",
+        flags: [{ id: "f9", label: "索要短信验证码：验证码 = 钱，谁要都不能给" }],
+        choices: [
+          { label: "税务局从来不会在电话里要验证码，我挂了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "验证码是 482913", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，这里是税务局。先跟您核对一下：您去年交了个人所得税，对吧？",
+        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
+        choices: [
+          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
+          { label: "对，是交过", kind: "neutral" },
+          { label: "对对对，就是我", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是税务局的工作人员，工号都报给您了，还能有假？",
+      "您的信息、退税金额都对得上，不信您自己去查。",
+      "退税过期就作废了，我是为您好。",
+    ],
+    tactics: [
+      { name: "冒充税务局", example: "“您有一笔 3200 元退税未领取”", tip: "退税走个人所得税 App。税务局不会在电话里让你转钱。" },
+      { name: "伪造退税通知", example: "发来一份“退税通知”", tip: "通知、公章都能伪造。核实要走官方渠道，不要信电话里发来的文件。" },
+      { name: "退税先交钱", example: "“先交 1500 手续费，之后一起返还”", tip: "真正的退税不会让你先交钱。凡是让你先交钱的“退税”，都是诈骗。" },
+    ],
+    tips: [
+      "退税走个人所得税 App，税务局不会在电话里让你转钱。",
+      "真正的退税不会让你先交手续费。",
+      "凡是在电话里要验证码的，都是诈骗。",
+    ],
+  },
+  {
+    id: "credit",
+    name: "虚假征信",
+    role: "冒充征信机构，称你的征信出现异常",
+    difficulty: 3,
+    frequency: "高发",
+    amount: 2800,
+    desc: "“你的征信报告出现异常记录，影响贷款和出行”——交 2800 元服务费，内部渠道可以直接消除。",
+    color: "#7c3aed",
+    steps: [
+      {
+        text: "您好，您的征信报告出现异常记录，影响贷款和出行，需要立即修复。",
+        flags: [
+          { id: "f1", label: "征信异常：用切身利益吓唬你" },
+          { id: "f2", label: "冒充征信机构：先亮身份，再谈钱" },
+        ],
+        choices: [
+          { label: "征信报告我自己在央行征信中心查过，没问题", kind: "skeptical" },
+          { label: "异常记录？什么异常？", kind: "neutral" },
+          { label: "那怎么办？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "修复需要缴纳 2800 元服务费，我们内部渠道可以直接消除记录。您看是微信还是支付宝？",
+        flags: [
+          { id: "f3", label: "内部渠道消除记录：征信记录任何人都不能花钱消除" },
+          { id: "f4", label: "先交服务费：修复征信不会让你先交钱" },
+        ],
+        choices: [
+          { label: "征信记录是央行管的，你们凭什么能消除？", kind: "skeptical" },
+          { label: "2800 也不多……", kind: "neutral" },
+          { label: "好，我交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把您的征信报告异常页发您看一下，上面有您的异常记录。",
+        evidence: {
+          type: "screenshot",
+          title: "对方发来的“征信报告异常页”",
+          lines: [
+            "征信报告：异常记录 2 条（模拟）",
+            "姓名、身份证号与您本人一致（模拟）",
+            "⚠ 本图为演练道具：报告截图可以伪造",
+          ],
+          real: false,
+          verdict: "假的：报告是假的——征信报告以央行征信中心为准，电话里发来的截图不算数。",
+          note: "这份报告是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "伪造征信报告：报告截图可以伪造" },
+          { id: "f6", label: "信息“对得上”不等于身份可信" },
+        ],
+        choices: [
+          { label: "征信报告我只信央行征信中心，这截图不算数", kind: "skeptical" },
+          { label: "报告看着倒是挺像……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "记录 48 小时后上报，之后就修不了了。您快点，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f7", label: "48 小时后上报：限时施压，不让你核实" }],
+        choices: [
+          { label: "修不了就修不了，我自己去央行征信中心问", kind: "skeptical" },
+          { label: "48 小时也太赶了……", kind: "neutral" },
+          { label: "好，我马上交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "把服务费转过来，并提供身份证号和验证码，我马上帮您消除记录。",
+        flags: [{ id: "f8", label: "索要身份证号和验证码：两者一给，钱就没了" }],
+        choices: [
+          { label: "征信记录花钱消除不了，我挂了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "您好，这里是征信中心。先跟您核对一下：您去年办过信用卡，对吧？",
+        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
+        choices: [
+          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
+          { label: "对，是办过", kind: "neutral" },
+          { label: "对对对，就是我", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是征信中心的工作人员，工号都报给您了，还能有假？",
+      "您的信息、异常记录都对得上，不信您自己去查。",
+      "征信受影响的后果您自己清楚，我是为您好。",
+    ],
+    tactics: [
+      { name: "虚假征信", example: "“您的征信报告出现异常记录”", tip: "征信报告以央行征信中心为准。征信记录任何人都不能花钱消除。" },
+      { name: "伪造征信报告", example: "发来一份“征信报告异常页”", tip: "报告截图可以伪造。核实要走官方渠道，不要信电话里发来的文件。" },
+      { name: "内部渠道", example: "“我们内部渠道可以直接消除记录”", tip: "“内部渠道”“花钱消除”是征信诈骗的经典话术，一听就知道是假的。" },
+    ],
+    tips: [
+      "征信报告以央行征信中心为准。",
+      "征信记录任何人都不能花钱消除。",
+      "凡是在电话里要身份证号和验证码的，都是诈骗。",
+    ],
+  },
+  {
+    id: "school",
+    name: "冒充老师收费",
+    role: "冒充孩子班主任，收研学活动费",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 2680,
+    desc: "“家长您好，我是孩子班主任”：学校组织研学活动，每人 2680 元，今天截止报名——费用直接转到这个账户。",
+    color: "#059669",
+    steps: [
+      {
+        text: "家长您好，我是孩子班主任王老师。学校组织研学活动，每人 2680 元，今天截止报名。",
+        flags: [
+          { id: "f1", label: "冒充老师：先亮身份，再谈钱" },
+          { id: "f2", label: "今天截止报名：限时施压，不让你核实" },
+        ],
+        choices: [
+          { label: "王老师？孩子的班主任不是李老师吗", kind: "skeptical" },
+          { label: "研学活动？孩子怎么没跟我说过", kind: "neutral" },
+          { label: "好的，多少钱？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "费用直接转到这个账户，记得备注孩子姓名和班级。转完把截图发我，我好登记。",
+        flags: [
+          { id: "f3", label: "转到私人账户：学校收费走对公账户，不走私人微信" },
+          { id: "f4", label: "备注姓名班级：装得越正式，越容易信" },
+        ],
+        choices: [
+          { label: "学校收费为什么转私人账户？", kind: "skeptical" },
+          { label: "转私人账户倒是挺方便的……", kind: "neutral" },
+          { label: "好，我转", kind: "compliant" },
+        ],
+      },
+      {
+        text: "对了，学校还要求交一份保险 380 元，一起转过来。这是新加的，别的家长都交了。",
+        flags: [
+          { id: "f5", label: "临时加钱：先让你答应一笔，再加一笔" },
+          { id: "f6", label: "别的家长都交了：从众心理逼你就范" },
+        ],
+        choices: [
+          { label: "保险也要交？学校通知里怎么没写", kind: "skeptical" },
+          { label: "别的家长都交了？", kind: "neutral" },
+          { label: "好，一起转", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把学校通知发您看一下，上面有研学活动的安排和收费标准，盖了章的。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“学校通知红头文件”",
+          lines: [
+            "关于组织研学活动的通知（模拟）",
+            "收费标准：2680 元/人，保险 380 元（模拟）",
+            "⚠ 本图为演练道具：红头文件也可以伪造",
+          ],
+          real: false,
+          verdict: "假的：通知是假的——学校收费走对公账户，班主任不会在微信里让家长转私人账户。",
+          note: "这份通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f7", label: "伪造学校通知：红头文件也可以伪造" },
+          { id: "f8", label: "信息“对得上”不等于身份可信：孩子的名字、班级早就泄露了" },
+        ],
+        choices: [
+          { label: "通知也能伪造，我先打电话问学校", kind: "skeptical" },
+          { label: "通知看着倒是挺正式……", kind: "neutral" },
+          { label: "好，我照着办", kind: "compliant" },
+        ],
+      },
+      {
+        text: "转好了吗？把截图发我，我好登记。今天截止，过了今天就报不上名了。",
+        flags: [{ id: "f9", label: "催截图：截图一发，钱就追不回来" }],
+        choices: [
+          { label: "我先问问孩子，再打电话去学校核实", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "家长您好，我是孩子班主任。孩子最近表现不错，学习很认真。",
+        flags: [{ id: "h1", label: "先夸孩子、再谈钱：感情铺垫越久越难识破" }],
+        choices: [
+          { label: "谢谢老师，孩子在家也挺乖的", kind: "neutral" },
+          { label: "老师突然夸孩子，是不是有事要说？", kind: "skeptical" },
+          { label: "谢谢老师！", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是孩子的班主任，孩子的姓名、班级我都清楚，还能有假？",
+      "别的家长都交了，就差您了。",
+      "研学活动是学校统一组织的，错过就没了。",
+    ],
+    tactics: [
+      { name: "冒充老师", example: "“家长您好，我是孩子班主任”", tip: "老师收费先打电话问学校，或问孩子本人。班主任不会让家长转私人账户。" },
+      { name: "伪造学校通知", example: "发来一份盖了章的“学校通知”", tip: "红头文件也能伪造。学校收费走对公账户，不走私人微信。" },
+      { name: "临时加钱", example: "“还要求交一份保险 380 元”", tip: "先让你答应一笔，再加一笔，是骗局的经典套路。越往后，钱越多。" },
+    ],
+    tips: [
+      "老师收费先打电话问学校，或问孩子本人。",
+      "学校收费走对公账户，不走私人微信。",
+      "孩子的名字、班级早就泄露了，对得上不等于可信。",
+    ],
+  },
+  {
+    id: "game",
+    name: "游戏装备交易",
+    role: "冒充游戏玩家，私下交易装备",
+    difficulty: 2,
+    frequency: "中发",
+    amount: 1580,
+    desc: "“兄弟，你挂的那个装备我看上了，1580 我直接收”——平台交易太慢，私下交易，先转一半定金。",
+    color: "#db2777",
+    steps: [
+      {
+        text: "兄弟，你挂的那个装备我看上了，1580 我直接收，平台手续费我出。咱们私下交易，快一点。",
+        flags: [
+          { id: "f1", label: "私下交易：脱离平台担保，就是骗局" },
+          { id: "f2", label: "手续费我出：先给甜头，再谈条件" },
+        ],
+        choices: [
+          { label: "私下交易没保障，走平台吧", kind: "skeptical" },
+          { label: "1580？平台上能卖 2000 呢", kind: "neutral" },
+          { label: "好啊，怎么交易？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "平台交易太慢了，咱们私下交易，我先给你转一半定金 790，你把装备给我，尾款马上到。",
+        flags: [
+          { id: "f3", label: "先转一半定金：定金是假的，装备是真的" },
+          { id: "f4", label: "平台太慢：用“快”诱惑你脱离平台" },
+        ],
+        choices: [
+          { label: "定金先到账再说，我没见到钱不发货", kind: "skeptical" },
+          { label: "一半定金？倒是挺有诚意的……", kind: "neutral" },
+          { label: "好，你先转", kind: "compliant" },
+        ],
+      },
+      {
+        text: "定金转过去了，你看，转账截图发你了。系统说要交 1580 保证金才能提现，你先垫一下，马上就返。",
+        evidence: {
+          type: "screenshot",
+          title: "对方发来的“转账截图”",
+          lines: [
+            "转账记录：定金 790 元（模拟）",
+            "对方已确认收款（模拟）",
+            "⚠ 本图为演练道具：转账截图可以 P",
+          ],
+          real: false,
+          verdict: "假的：转账截图是 P 的——定金根本没到账，所谓的保证金就是骗你的钱。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "伪造转账截图：截图可以 P，定金根本没到账" },
+          { id: "f6", label: "保证金：提现要交保证金，都是诈骗" },
+        ],
+        choices: [
+          { label: "截图也能伪造，我只信自己的到账记录", kind: "skeptical" },
+          { label: "截图看着倒是挺像……", kind: "neutral" },
+          { label: "好，我垫保证金", kind: "compliant" },
+        ],
+      },
+      {
+        text: "保证金 1580 今天不交，定金就退不回来了。你快点，我这边还排着队呢。",
+        timer: 45,
+        flags: [{ id: "f7", label: "今天不交就退不回来：限时施压，不让你核实" }],
+        choices: [
+          { label: "定金都没到账，退什么退？我不玩了", kind: "skeptical" },
+          { label: "退不回来也太亏了……", kind: "neutral" },
+          { label: "好，我马上交", kind: "compliant" },
+        ],
+      },
+      {
+        text: "保证金转我，装备和定金马上都给你。转完把截图发我，我好登记。",
+        flags: [{ id: "f8", label: "保证金转我：钱一转出去就追不回来" }],
+        choices: [
+          { label: "保证金这套路我见过，装备我不卖了", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "兄弟，你这装备属性不错啊，我找了好久了。你开个价，我直接收。",
+        flags: [{ id: "h1", label: "先夸装备、再谈价：感情铺垫越久越难识破" }],
+        choices: [
+          { label: "属性是不错，但我只走平台", kind: "skeptical" },
+          { label: "你出多少？", kind: "neutral" },
+          { label: "好啊，你开价", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是真心想买，定金截图都发你了，还能有假？",
+      "平台手续费那么贵，私下交易对咱俩都好。",
+      "保证金是系统要的，不是我要的，我也没办法。",
+    ],
+    tactics: [
+      { name: "私下交易", example: "“平台交易太慢了，咱们私下交易”", tip: "游戏交易走平台担保。脱离平台私下交易，就是骗局。" },
+      { name: "伪造转账截图", example: "发来一张“定金转账截图”", tip: "转账截图可以 P，定金根本没到账。只信自己的到账记录。" },
+      { name: "保证金陷阱", example: "“提现要交 1580 保证金”", tip: "提现要交保证金、解冻金的，都是诈骗。交了第一笔，还会有第二笔。" },
+    ],
+    tips: [
+      "游戏交易走平台担保，不要私下交易。",
+      "转账截图可以 P，只信自己的到账记录。",
+      "提现要交保证金的，都是诈骗。",
+    ],
+  },
+  {
+    id: "dating",
+    name: "网络交友",
+    role: "网上认识的“女友”，带你投资赚钱",
+    difficulty: 4,
+    frequency: "高发",
+    amount: 5200,
+    desc: "“你好，我叫小雨，28 岁，在深圳做外贸”——聊出感情了，再用“内幕投资”引你入局。",
+    color: "#be185d",
+    steps: [
+      {
+        text: "你好，我叫小雨，28 岁，在深圳做外贸。你的头像很特别，想认识一下。",
+        flags: [{ id: "f1", label: "主动搭讪：完美人设本身就是红旗" }],
+        choices: [
+          { label: "你好，我是……请问你是怎么加到我的？", kind: "skeptical" },
+          { label: "你好，很高兴认识你", kind: "neutral" },
+          { label: "你好啊，我也很想认识你", kind: "compliant" },
+        ],
+      },
+      {
+        text: "聊了这么久，我觉得你人很好。我最近在做一个投资项目，稳赚不赔，身边好几个朋友都赚了。",
+        flags: [
+          { id: "f2", label: "聊出感情再谈投资：感情是诱饵，投资才是目的" },
+          { id: "f3", label: "稳赚不赔：稳赚不赔本身就是最大的谎言" },
+        ],
+        choices: [
+          { label: "聊了几天就谈投资？你到底是谁？", kind: "skeptical" },
+          { label: "什么投资项目？", kind: "neutral" },
+          { label: "真的吗？带我一起", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我闺蜜也投了，她上个月赚了 2 万。要不要我带你一起？先投 5200 试试水，赚了请你吃饭。",
+        flags: [
+          { id: "f4", label: "闺蜜也投了：身边人晒收益，全是编的" },
+          { id: "f5", label: "先投 5200 试试水：小额入局，越投越多" },
+        ],
+        choices: [
+          { label: "你闺蜜赚了 2 万？截图我看看", kind: "skeptical" },
+          { label: "5200 试试水，听着不多……", kind: "neutral" },
+          { label: "好，我试试", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我把投资收益截图发你看一下，我闺蜜上个月的收益，还有我的。",
+        evidence: {
+          type: "screenshot",
+          title: "对方发来的“投资收益截图”",
+          lines: [
+            "投资收益：上月盈利 20000 元（模拟）",
+            "闺蜜收益记录：多人盈利（模拟）",
+            "⚠ 本图为演练道具：收益截图可以 P",
+          ],
+          real: false,
+          verdict: "假的：收益截图是 P 的——平台显示的数字和真正的到账是两回事。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f6", label: "伪造收益截图：截图可以 P，收益全是编的" },
+          { id: "f7", label: "身边人晒收益：群里、闺蜜晒收益的都是托" },
+        ],
+        choices: [
+          { label: "截图也能伪造，我只信自己的到账", kind: "skeptical" },
+          { label: "截图看着倒是挺像……", kind: "neutral" },
+          { label: "好，我投", kind: "compliant" },
+        ],
+      },
+      {
+        text: "先投 5200 试试水，赚了请你吃饭。你把钱转到这个账户，我帮你操作。",
+        flags: [{ id: "f8", label: "转到指定账户：钱一转出去就追不回来" }],
+        choices: [
+          { label: "聊了几天就要我转钱？这套路我见过", kind: "skeptical" },
+          { label: "我、我再想想……", kind: "neutral" },
+          { label: "好，我现在就转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    hellIntro: [
+      {
+        text: "你好，我叫小雨，28 岁，在深圳做外贸，平时喜欢旅游和看电影。你呢？",
+        flags: [{ id: "h1", label: "完美人设：28 岁、外贸、旅游、电影，全是编的" }],
+        choices: [
+          { label: "你好，我是……你怎么加到我的？", kind: "skeptical" },
+          { label: "你好，我也喜欢旅游", kind: "neutral" },
+          { label: "你好啊，很高兴认识你", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我平时工作挺忙的，但跟你聊天很开心。你是个很特别的人。",
+        flags: [{ id: "h2", label: "感情铺垫：夸你特别，让你放下戒心" }],
+        choices: [
+          { label: "聊了两句就特别了？你到底是谁？", kind: "skeptical" },
+          { label: "谢谢，你也是", kind: "neutral" },
+          { label: "我也是，跟你聊天很开心", kind: "compliant" },
+        ],
+      },
+    ],
+    deflect: [
+      "我是真心喜欢你，才带你赚钱的，你怎么能怀疑我？",
+      "我闺蜜都投了，收益截图也发你了，还能有假？",
+      "5200 块钱试试水，赚了请你吃饭，你还犹豫什么？",
+    ],
+    tactics: [
+      { name: "网络交友", example: "“你好，我叫小雨，28 岁，在深圳做外贸”", tip: "网上认识的“完美对象”，先谈感情再谈投资，就是杀猪盘。" },
+      { name: "伪造收益截图", example: "发来一张“投资收益截图”", tip: "收益截图可以 P，身边人晒收益的都是托。" },
+      { name: "小额入局", example: "“先投 5200 试试水”", tip: "小额入局，越投越多。投了第一笔，还会有第二笔、第三笔。" },
+    ],
+    tips: [
+      "网上认识的“完美对象”，先谈感情再谈投资，就是杀猪盘。",
+      "稳赚不赔本身就是最大的谎言。",
+      "投资先去正规平台查，不要信聊天里发来的截图。",
     ],
   },
 ];
@@ -1511,6 +2912,9 @@ function buildSystemPrompt(persona, step, ctx) {
   if (ctx && ctx.userKind === "undercover") {
     lines.push("用户似乎在顺着你说，但可能是在套你的话：得意一点，多透露一点“内部信息”，但别完全露馅。");
   }
+  if (ctx && ctx.voice) {
+    lines.push("这是语音通话：像打电话一样说话，口语、自然、有停顿感，句子短，每次只说 1–2 句，不要像朗读说明书；可以带一点“嗯”“啊”这样的口头语。");
+  }
   lines.push(
     "绝对不能做的事：",
     "1. 不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）。",
@@ -1604,7 +3008,7 @@ async function aiStageMessage(session, userText, userKind) {
   const persona = session.persona;
   const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
     .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
-  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind }) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind, voice: !!session.voice }) }];
   if (history.length > 0) {
     messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
   }
@@ -1649,7 +3053,8 @@ async function aiDeflect(session, prevStep, userText, kind) {
   const messages = [
     {
       role: "system",
-      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。",
+      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。" +
+        (session.voice ? "（语音通话：像打电话一样自然、有停顿感。）" : ""),
     },
     {
       role: "user",
@@ -1716,6 +3121,192 @@ async function respondAi(session, userText, kind) {
   return res;
 }
 
+// ---------- 语音模型实时通话（OpenAI Realtime API，WebRTC，BYOK） ----------
+// 接法按公开文档（GA 接口）：
+//  1. POST {baseUrl}/realtime/client_secrets（Authorization: Bearer <API Key>，
+//     body {"session": {"type": "realtime", "model": model}}）→ 临时密钥 data.value（ek_…）。
+//  2. WebRTC：RTCPeerConnection + 麦克风 + 数据通道 "oai-events"，建 offer；
+//     POST {baseUrl}/realtime/calls（Authorization: Bearer <临时密钥>，
+//     Content-Type: application/sdp，body = offer.sdp）→ SDP answer 文本。
+//  3. 数据通道事件：session.update 配 instructions/voice/turn_detection；
+//     response.output_audio_transcript.delta 累积模型说话文本；
+//     conversation.item.input_audio_transcription.completed 是用户说话文本；
+//     input_audio_buffer.speech_started 是用户打断（服务端 VAD 自动截断模型回复）。
+// fetchFn / rtcFactory / getUserMediaFn / audioEl 均可注入（测试用；浏览器里用全局）。
+// Key 只由调用方持有，这里不存储、不打印；音频只在通话中流动，不录音、不保存。
+// 注意：临时密钥是在浏览器里用用户自己的 Key 现换的（静态页没有后端）；
+// 换一次密钥只用一次，通话本身走短命的 ek_ 密钥。
+const RT_DEFAULTS = {
+  baseUrl: "https://api.openai.com/v1",
+  model: "gpt-realtime-2.1",
+  voice: "alloy",
+};
+const RT_VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"];
+
+function createRealtimeClient(opts) {
+  const apiKey = opts && opts.apiKey;
+  const baseUrl = ((opts && opts.baseUrl) || RT_DEFAULTS.baseUrl).replace(/\/$/, "");
+  const model = (opts && opts.model) || RT_DEFAULTS.model;
+  const voice = (opts && opts.voice) || RT_DEFAULTS.voice;
+  const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
+  const rtcFactory = opts && opts.rtcFactory;
+  const getUserMediaFn = (opts && opts.getUserMediaFn) ||
+    (typeof navigator !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+      ? navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices) : null);
+  const audioEl = (opts && opts.audioEl) || null;
+  const closeTimeoutMs = (opts && typeof opts.closeTimeoutMs === "number") ? opts.closeTimeoutMs : 1500;
+  if (!fetchFn) throw new Error("fetch 不可用");
+  if (!apiKey) throw new Error("缺少 API Key");
+  if (!rtcFactory && typeof RTCPeerConnection === "undefined") throw new Error("浏览器不支持 WebRTC");
+  if (!getUserMediaFn) throw new Error("浏览器不支持麦克风");
+
+  const listeners = {};
+  const on = (ev, cb) => { (listeners[ev] = listeners[ev] || []).push(cb); };
+  const emit = (ev, data) => { (listeners[ev] || []).forEach((cb) => { try { cb(data); } catch (e) {} }); };
+  let pc = null, dc = null, micStream = null, closed = false, cleaned = false;
+
+  function sendEvent(obj) {
+    if (!dc || dc.readyState !== "open") return false;
+    try { dc.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+  }
+  function sendSessionUpdate(instructions) {
+    sendEvent({
+      type: "session.update",
+      session: {
+        type: "realtime",
+        instructions: instructions || "",
+        audio: {
+          input: {
+            transcription: { model: "gpt-4o-transcribe" },
+            turn_detection: { type: "server_vad" },
+          },
+          output: { voice },
+        },
+      },
+    });
+  }
+  function cleanup() {
+    if (cleaned) return;
+    cleaned = true;
+    try { if (dc) dc.close(); } catch (e) {}
+    try { if (pc) pc.close(); } catch (e) {}
+    try { if (micStream) micStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+    try { if (audioEl) audioEl.srcObject = null; } catch (e) {}
+  }
+  function waitIceComplete(conn, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      if (conn.iceGatheringState === "complete") return resolve();
+      const timer = setTimeout(() => {
+        try { conn.removeEventListener("icegatheringstatechange", onState); } catch (e) {}
+        reject(new Error("ICE 收集超时"));
+      }, timeoutMs || 10000);
+      const onState = () => {
+        if (conn.iceGatheringState !== "complete") return;
+        clearTimeout(timer);
+        try { conn.removeEventListener("icegatheringstatechange", onState); } catch (e) {}
+        resolve();
+      };
+      try { conn.addEventListener("icegatheringstatechange", onState); } catch (e) {}
+      onState();
+    });
+  }
+  function handleEvent(raw) {
+    let ev;
+    try { ev = JSON.parse(raw); } catch (e) { return; }
+    if (!ev || typeof ev.type !== "string") return;
+    switch (ev.type) {
+      case "session.created": emit("session-created", ev); break;
+      case "session.updated":
+        emit("ready", ev);
+        sendEvent({ type: "response.create" }); // 让模型先开口打招呼
+        break;
+      case "conversation.item.input_audio_transcription.completed":
+        if (ev.transcript) emit("user-transcript", ev.transcript);
+        break;
+      case "response.output_audio_transcript.delta":
+        if (typeof ev.delta === "string" && ev.delta) emit("scammer-transcript-delta", ev.delta);
+        break;
+      case "response.output_audio_transcript.done":
+        emit("scammer-transcript-done", ev.transcript || "");
+        break;
+      case "input_audio_buffer.speech_started": emit("user-speaking"); break;
+      case "response.done": emit("response-done", ev); break;
+      case "session.closed": emit("closed", ev); cleanup(); break;
+      case "error": emit("error", ev); break;
+      default: break;
+    }
+  }
+
+  async function connect(instructions) {
+    if (closed) throw new Error("已关闭");
+    // 1) 用用户自己的 Key 换临时密钥（ek_…，短命）
+    const mintRes = await fetchFn(baseUrl + "/realtime/client_secrets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+      body: JSON.stringify({ session: { type: "realtime", model } }),
+    });
+    if (!mintRes.ok) throw new Error("换临时密钥失败：HTTP " + mintRes.status);
+    const mintData = await mintRes.json();
+    const ephemeralKey = mintData && mintData.value;
+    if (typeof ephemeralKey !== "string" || !ephemeralKey) throw new Error("临时密钥格式不对");
+
+    // 2) WebRTC：麦克风 + 数据通道 + SDP offer
+    const createPC = rtcFactory || (() => new RTCPeerConnection());
+    pc = createPC();
+    const audio = audioEl || (typeof document !== "undefined" ? document.createElement("audio") : null);
+    if (audio) {
+      audio.autoplay = true;
+      pc.ontrack = (e) => {
+        try {
+          audio.srcObject = e.streams[0];
+          const p = audio.play && audio.play();
+          if (p && p.catch) p.catch(() => emit("needs-play"));
+        } catch (err) {}
+      };
+    }
+    micStream = await getUserMediaFn({ audio: true });
+    micStream.getAudioTracks().forEach((t) => pc.addTrack(t, micStream));
+    dc = pc.createDataChannel("oai-events");
+    dc.onmessage = (ev) => handleEvent(ev.data);
+    dc.onclose = () => { if (!closed) emit("closed"); };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitIceComplete(pc, 10000);
+    const sdp = pc.localDescription && pc.localDescription.sdp;
+    if (!sdp) throw new Error("拿不到本地 SDP");
+
+    // 3) SDP 交换：POST /v1/realtime/calls，body 是 SDP 文本，返回 SDP answer 文本
+    const sdpRes = await fetchFn(baseUrl + "/realtime/calls", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ephemeralKey, "Content-Type": "application/sdp" },
+      body: sdp,
+    });
+    if (!sdpRes.ok) throw new Error("建立通话失败：HTTP " + sdpRes.status);
+    const answerSdp = await sdpRes.text();
+    if (!answerSdp || !answerSdp.trim()) throw new Error("通话应答为空");
+    await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
+
+    // 4) 数据通道打开后下发人设指令；若已开则直接发
+    if (dc.readyState === "open") sendSessionUpdate(instructions);
+    else dc.onopen = () => sendSessionUpdate(instructions);
+    return true;
+  }
+
+  function sendText(text) {
+    if (!dc || dc.readyState !== "open" || !text) return false;
+    sendEvent({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+    sendEvent({ type: "response.create" });
+    return true;
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    try { sendEvent({ type: "session.close" }); } catch (e) {}
+    setTimeout(cleanup, closeTimeoutMs);
+  }
+  return { connect, close, sendText, on, get closed() { return closed; } };
+}
+
 // Node 环境导出；浏览器里直接用全局变量
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
@@ -1725,5 +3316,6 @@ if (typeof module !== "undefined" && module.exports) {
     effectiveTimer, flagCategory, buildEncyclopedia,
     AI_DEFAULTS, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
+    RT_DEFAULTS, RT_VOICES, createRealtimeClient,
   };
 }
