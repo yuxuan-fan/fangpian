@@ -507,7 +507,7 @@ async function startVoiceCall() {
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
-const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCampaign", "screenPick", "screenCall", "screenOrder", "screenChat", "screenEnding", "screenEncy", "screenRecords"];
+const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCampaign", "screenCall", "screenOrder", "screenChat", "screenEnding", "screenEncy", "screenRecords"];
 function showScreen(id) {
   SCREENS.forEach((s) => $(s).classList.toggle("hidden", s !== id));
   const sc = $(id);
@@ -1034,7 +1034,7 @@ function recordStoryBeat(beat) {
 // ---------- 主线任务：反过来，让骗子栽了 ----------
 // 全游戏只有这一条主线：拖住骗子、套出他的话、让他露出马脚，最后把他举报、让他栽了。
 // 赢 = 第 4 天把骗子举报了；输 = 钱被骗走；没举报也没丢钱 = 主线差一步。
-// 主线进度一直显示在主屏幕上；自由演练和红旗百科在主线通关（打完第 4 天）后才解锁。
+// 主线进度一直显示在主屏幕上；红旗百科在主线通关（打完第 4 天）后才解锁。
 function storyCompleted() {
   return story.beats.some((b) => b.day === 4);
 }
@@ -1062,10 +1062,6 @@ function renderHomeQuest() {
   const card = $("homeQuest");
   card.classList.toggle("done", res === "won");
   card.classList.toggle("failed", res === "lost");
-  // 自由演练：主线通关后解锁，通关前不跟主线抢位置
-  const freeBtn = $("homeFreeBtn");
-  if (storyCompleted()) { freeBtn.disabled = false; freeBtn.textContent = "🎯 自由演练"; }
-  else { freeBtn.disabled = true; freeBtn.textContent = "🔒 自由演练（主线通关后解锁）"; }
 }
 
 // ---------- 阶段 A：手机桌面 ----------
@@ -1346,93 +1342,19 @@ function startEpisodeDrill(ep) {
   else startChatDrill(p);
 }
 
-// ---------- 第 2 段：直接开局 + 场景选择 ----------
-// 注册后不再抽卡：战役按剧本走下一集；自由演练由 AI 导演按弱点直接选一局；
-// 也可以从场景列表里自选——按电话 / 退款·返利分组，点哪个就直接打哪局。
+// ---------- 直接开局 ----------
+// 战役按剧本走下一集；挑战链接（#challenge=<personaId>）按人设 id 直接打同一局。
 function startDrillPersona(p) {
   const flow = Object.keys(FLOW_MAP).find((k) => FLOW_MAP[k].personas.includes(p.id));
   if (flow === "phone") startCall(p);
   else if (p.id === "refund") showOrder(p);
   else startChatDrill(p);
 }
-// 按人设 id 直接开局（导演推荐、挑战链接共用）
+// 按人设 id 直接开局（挑战链接）
 function startScenarioById(id) {
   const p = getPersona(id);
   if (!p) { showHome(); return; }
   startDrillPersona(p);
-}
-// 导演直接选一局：注册完成后立刻开局，不再抽卡
-function startDirectorScenario() {
-  const pick = directorPick();
-  journey.directorPick = pick;
-  startScenarioById(pick.persona.id);
-}
-// 从场景列表点选开局：注册主题人设直接打完整聊天局（含中途的注册步骤）
-function startPickedScenario(id) {
-  const p = getPersona(id);
-  if (!p) { showHome(); return; }
-  if (PLAYABLE_IDS.includes(id)) startDrillPersona(p);
-  else startChatDrill(p);
-}
-// 场景选择：导演推荐在最上，自选按电话 / 退款·返利分组，20 个人设全列出
-function showPick() {
-  const pick = directorPick();
-  journey.directorPick = pick;
-  renderPickDirector(pick);
-  // AI 模式开着时，让大模型也给一句开场白（不阻塞，到了就更新）
-  if (getAiSettings().enabled) {
-    directorAiSuggest(pick).then((ai) => {
-      if (!ai) return;
-      journey.directorPick = { persona: ai.persona, weak: pick.weak, wins: pick.wins, losses: pick.losses, aiLine: ai.line };
-      if ($("screenPick") && !$("screenPick").classList.contains("hidden")) renderPickDirector(journey.directorPick);
-    });
-  }
-  renderPickList();
-  showScreen("screenPick");
-}
-function renderPickDirector(pick) {
-  const box = $("pickDirector");
-  box.innerHTML = "";
-  box.appendChild(el("div", "pick-director-title", "🎬 导演推荐"));
-  const line = pick.aiLine
-    ? "导演说：" + pick.aiLine + "（推荐「" + pick.persona.name + "」）"
-    : directorLine(pick).replace(/^🎬 导演说：/, "导演说：");
-  box.appendChild(el("div", "pick-director-line", line));
-  const row = el("div", "pick-director-persona");
-  const av = el("span", "avatar-slot");
-  av.innerHTML = avatarFor(pick.persona.id, 48);
-  row.appendChild(av);
-  const main = el("div", "");
-  main.appendChild(el("div", "pick-director-name", pick.persona.name));
-  main.appendChild(el("div", "pick-director-role", pick.persona.role));
-  row.appendChild(main);
-  box.appendChild(row);
-  const b = el("button", "btn primary big", "开始这一局 →");
-  b.addEventListener("click", () => startScenarioById(pick.persona.id));
-  box.appendChild(b);
-  box.classList.remove("hidden");
-}
-function pickRow(p) {
-  const b = el("button", "pick-row");
-  const av = el("span", "avatar-slot");
-  av.innerHTML = avatarFor(p.id, 44);
-  b.appendChild(av);
-  const main = el("div", "pick-row-main");
-  main.appendChild(el("div", "pick-row-name", p.name));
-  main.appendChild(el("div", "pick-row-role", p.role));
-  b.appendChild(main);
-  if (p.amount) b.appendChild(el("div", "pick-row-amount", "可能被骗 " + fmtMoney(p.amount)));
-  b.appendChild(el("span", "pick-row-arrow", "›"));
-  b.addEventListener("click", () => startPickedScenario(p.id));
-  return b;
-}
-function renderPickList() {
-  const phoneList = $("pickPhoneList");
-  phoneList.innerHTML = "";
-  FLOW_MAP.phone.personas.forEach((id) => phoneList.appendChild(pickRow(getPersona(id))));
-  const refundList = $("pickRefundList");
-  refundList.innerHTML = "";
-  [...FLOW_MAP.refund.personas, "rebate", "invest"].forEach((id) => refundList.appendChild(pickRow(getPersona(id))));
 }
 
 // ---------- 电话场景：来电 → 接听 → 通话 ----------
@@ -1897,7 +1819,7 @@ function finishDrill() {
   d.moneyNote = moneyNote;
   d.walletBalance = wallet.balance;
   d.lifeImpact = lifeImpact(wallet.balance);
-  // AI 导演：记下这局的弱点（漏了哪些红旗），下次按弱点出题
+  // 记下这局的弱点（漏了哪些红旗）
   recordWeakness(d);
   // 故事：更新进度和团伙记忆
   if (journey.campaignEpisode) {
@@ -1916,7 +1838,7 @@ function finishDrill() {
     };
     // 故事账：这一幕的结局和钱
     recordStoryBeat({ day: ep.day, title: ep.title, outcome: d.ending, moneyDelta });
-    // 主线进度：破绽、证据、拖住、举报（只算故事里的局，自由演练不算）
+    // 主线进度：破绽、证据、拖住、举报（只算战役里的局）
     story.quest.flaws += d.caughtCount;
     story.quest.evidence += (d.evidenceResults || []).filter((e) => e.correct).length;
     story.quest.stalled += (session.skepticalCount || 0) + (d.undercoverCount || 0);
@@ -2062,7 +1984,7 @@ function renderRecords() {
   list.innerHTML = "";
   const records = loadRecords();
   if (records.length === 0) {
-    list.appendChild(el("p", "empty-note", "你还没有练过。\n点桌面上的通知进注册，或者点「自由演练」直接选一局。"));
+    list.appendChild(el("p", "empty-note", "你还没有打过一局。\n去打主线故事，或者点开一条挑战链接。"));
   }
   records.forEach((r) => {
     const item = el("div", "record-item");
@@ -2159,9 +2081,6 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (app === "settings") openSheet();
     });
   });
-  $("homeGear").addEventListener("click", openSheet);
-  $("homeFreeBtn").addEventListener("click", showPick);
-  $("pickBack").addEventListener("click", showHome);
   $("screenLock").addEventListener("click", showHome);
   $("endingChallengeBtn").addEventListener("click", shareChallenge);
   document.querySelectorAll(".app-back").forEach((b) => b.addEventListener("click", showHome));
