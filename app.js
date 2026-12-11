@@ -1,10 +1,9 @@
 // 呃唔到我 —— 手机模拟器前端（依赖 engine.js 的全局 PERSONAS / 函数）
-// 形态：两段式。第一段固定是假注册（钩子消息 → 5 步注册流程）；
-// 第二段抽卡，随机一个场景——电话 或 退款/返利，只玩一个；打完出总复盘。
-// 演练中零提示：唯一声明是打开时一次弹窗“本游戏不收集任何人的信息”。
+// 形态：开场先是手机之外的假注册（6 步），弹窗点破后进手机模拟器；
+// 手机内是一次完整的受骗经历（四天故事），主线任务是“反过来，让骗子栽了”；
+// 注册不要分数、不要复盘，弹窗两行就是全部点破；故事结束只有一个简单结局画面。
 
 let session = null;          // 当前演练（第 2 段）的会话
-let regSession = null;       // 第 1 段注册的会话（只借用它的表单判定逻辑）
 let currentPersona = null;
 let hellMode = false;
 let timerId = null;
@@ -107,158 +106,21 @@ const FLOW_MAP = {
   phone:  { label: "电话", icon: "📞", personas: ["police", "child", "boss", "leader", "social", "flight"] },
   refund: { label: "退款 / 返利", icon: "🧾", personas: ["refund", "courier", "pig", "etc", "prize", "parttime", "loan", "tax", "credit", "school", "game", "dating"] },
 };
-const REG_THEMES = ["rebate", "invest"]; // 第 1 段注册：两种注册表单随机一种
-const REG_THEME_META = {
-  rebate: {
-    contactId: "helper", contactName: "返利助手",
-    hook: "您有一笔返利待领取，完成注册后即可到账。",
-    linkTitle: "领取返利 · 立即注册", linkSub: "完成注册，返利马上到账",
-    formTitle: "注册领取返利",
-    steps: [
-      { excuse: "完善信息即可领取", fields: ["nick", "email"] },
-      { excuse: "手机号用来验证身份，验证后到账", fields: ["phone"] },
-      { excuse: "实名认证，保障资金安全", fields: ["idcard"] },
-      { excuse: "返利直接打到这张卡", fields: ["bank"] },
-      { excuse: "最后一步，验证一下是本人操作", fields: ["sms"] },
-    ],
-  },
-  invest: {
-    contactId: "teacher", contactName: "张老师",
-    hook: "VIP 内幕班今晚开班，先完成注册，老师单独带你。",
-    linkTitle: "注册 VIP 会员", linkSub: "完成注册，今晚开课",
-    formTitle: "注册 VIP 会员",
-    steps: [
-      { excuse: "完善信息，老师才能单独带你", fields: ["nick", "email"] },
-      { excuse: "手机号用来接收开课提醒", fields: ["phone"] },
-      { excuse: "实名认证，保障资金安全", fields: ["idcard"] },
-      { excuse: "收益直接打到这张卡", fields: ["bank"] },
-      { excuse: "最后一步，验证一下是本人操作", fields: ["sms"] },
-    ],
-  },
-};
 const FIELD_META = {
   nick:   { label: "昵称", ic: "👤", placeholder: "随便起个名字" },
   email:  { label: "邮箱", ic: "✉️", placeholder: "用来收通知" },
   phone:  { label: "手机号", ic: "📱", placeholder: "11 位手机号" },
-  idcard: { label: "身份证号", ic: "🪪", placeholder: "18 位身份证号" },
+  realname: { label: "真实姓名", ic: "🪪", placeholder: "真实姓名" },
+  birthdate: { label: "出生日期", ic: "🎂", placeholder: "如 1990-01-01" },
+  address: { label: "家庭住址", ic: "🏠", placeholder: "家庭住址" },
+  emname: { label: "紧急联系人姓名", ic: "👨‍👩‍👧", placeholder: "紧急联系人姓名" },
+  emphone: { label: "紧急联系人电话", ic: "📞", placeholder: "紧急联系人电话" },
   bank:   { label: "银行卡号", ic: "💳", placeholder: "银行卡号" },
-  sms:    { label: "短信验证码", ic: "🔢", placeholder: "6 位验证码" },
+  bankname: { label: "开户行", ic: "🏦", placeholder: "如 工商银行" },
+  wechat: { label: "微信号", ic: "💬", placeholder: "微信号" },
+  ins:    { label: "Instagram 账号", ic: "📸", placeholder: "Instagram 账号" },
+  open:   { label: "其他能提供的信息", ic: "➕", placeholder: "还有什么能提供的？" },
 };
-const FAKE_DATA = {
-  nick: "演练用户", email: "demo@example.com", phone: "13800000000",
-  idcard: "110101199001010000", bank: "6222000000000000", sms: "482913",
-};
-
-// ---------- 拒绝交锋：拒绝本身就是一场对抗 ----------
-// 点“拒绝提供”后先选拒绝方式，骗子会按方式 + 态度追回来；追劝里说漏嘴的话可以点“🚩 这话有问题”识破。
-const REFUSAL_STYLES = [
-  { id: "polite", label: "🙂 礼貌拒绝", text: "谢谢，我先不填这个", bonus: 0 },
-  { id: "askback", label: "❓ 反问回去", text: "为什么非要这个不可？", bonus: 5 },
-  { id: "stall", label: "⏳ 拖延一下", text: "我先问问家里人，晚点再说", bonus: 5 },
-  { id: "expose", label: "🔥 直接揭穿", text: "你这套路我见过，别装了", bonus: 10 },
-];
-const REFUSAL_TACTICS = ["reason", "sweet", "pressure", "concede"]; // 按拒绝次数轮换
-const ATTITUDE_MOOD = [
-  { mood: "😊", name: "客气", delay: 900 },
-  { mood: "😰", name: "着急", delay: 600 },
-  { mood: "😡", name: "翻脸", delay: 350 },
-];
-// 追劝话术：{field} 会换成字段名；同一轮里不重复使用。
-const CHASE_LINES = {
-  rebate: {
-    reason: [
-      "这个是平台实名认证的要求，不填系统发不出去返利。",
-      "{field}是用来核对身份的，不然钱打错了怎么办？",
-      "你看，前面领到返利的人都填了，就差你这一步。",
-    ],
-    sweet: [
-      "现在填，返利多给 50 元，我帮你申请内部额度。",
-      "填了这个，我再送你一张 20 元的券，直接到账。",
-      "今天填完的，我都给优先到账，最快 5 分钟。",
-    ],
-    pressure: [
-      "名额只剩 3 个了，活动今晚 12 点结束，过期就没了。",
-      "你再犹豫，返利就被别人领走了，系统是按顺序发的。",
-      "快一点，我这边排队的人很多，过期我也帮不了你。",
-    ],
-    concede: [
-      "那算了，{field}可以不填，你把手机号给了就行。",
-      "行行行，{field}不填也行，剩下的总得要一个吧？",
-      "那这样，你先填手机号，剩下的以后再说。",
-    ],
-  },
-  invest: {
-    reason: [
-      "这是实名认证的要求，平台规定的，老师也没办法。",
-      "不验证身份，进不了 VIP 群，开课提醒你也收不到。",
-      "正规平台都要实名，你去哪家都一样。",
-    ],
-    sweet: [
-      "填了这个，今晚老师单独带你，第一单稳赚。",
-      "现在注册，送你一份内部资料，都是老师多年的经验。",
-      "填完直接进内幕班，名额我给你留着。",
-    ],
-    pressure: [
-      "今晚开班就剩 3 个名额了，满了就得等下个月。",
-      "这波行情就这两天，错过了就没了，老师是为你好。",
-      "别的学员都注册完了，就差你了，快点。",
-    ],
-    concede: [
-      "那{field}先不填，你把手机号给我，老师先拉你进群。",
-      "行，{field}可以晚点再说，先把手机号填了就行。",
-      "那这样，你先填手机号，剩下的开课前再补。",
-    ],
-  },
-};
-// 说漏嘴的追劝：点“🚩 这话有问题”识破，+10 分；复盘里讲清破绽。
-const SLIP_LINES = {
-  rebate: [
-    { text: "千万别跟家里人说，他们不懂，会拦着你。", flag: "不让你告诉家人：真客服从不怕你核实，骗子最怕你问别人", note: "要求保密是经典套路——怕你一问就露馅。" },
-    { text: "我这个是内部号，平台查不到的，你放心。", flag: "查不到的“内部号”：无法核实的身份就是假身份", note: "正规客服都有工号可查，查不到就是假的。" },
-    { text: "返利已经到你账上了，你看不见是因为还没激活。", flag: "自相矛盾：前面说完成注册才到账，现在又说已经到账了", note: "前后说法对不上，就是编的。" },
-  ],
-  invest: [
-    { text: "老师带单稳赚不赔，亏了算我的。", flag: "承诺“稳赚不赔”：任何投资都不可能稳赚", note: "承诺保本保收益的，都是诈骗。" },
-    { text: "别告诉其他学员，这是单独给你的。", flag: "不让你告诉别人：真老师不怕学员交流，骗子怕串供", note: "单独给你的“特殊待遇”，往往是针对你的剧本。" },
-    { text: "平台查不到我们这个群，我们是内部操作。", flag: "查不到的“内部操作”：无法核实的渠道就是假渠道", note: "正规平台的操作都可查，查不到就是假的。" },
-  ],
-};
-// 揭穿后的翻脸话术
-const FLIP_LINES = {
-  rebate: [
-    "你这话说的……爱填不填，不填返利就没了，你自己看着办吧。",
-    "行，你厉害，那返利你不要了是吧？",
-  ],
-  invest: [
-    "你这话说的……不想学就直说，名额我给别人了。",
-    "爱信不信，别的学员都赚钱了，就你在这怀疑。",
-  ],
-};
-// 选一条没用过的追劝话术（按主题 × 手段），用完就记下来；用完了就从头轮换。
-function pickChaseLine(themeId, tactic, fieldId, used) {
-  const pool = (CHASE_LINES[themeId] && CHASE_LINES[themeId][tactic]) || CHASE_LINES.rebate[tactic];
-  const key = themeId + ":" + tactic;
-  const unused = pool.map((t, i) => i).filter((i) => !used.has(key + ":" + i));
-  const idx = unused.length > 0 ? unused[0] : 0;
-  used.add(key + ":" + idx);
-  return pool[idx].split("{field}").join((FIELD_META[fieldId] || {}).label || "这个");
-}
-function pickSlip(themeId, used) {
-  const pool = SLIP_LINES[themeId] || SLIP_LINES.rebate;
-  const idx = pool.findIndex((s, i) => !used.has("slip:" + themeId + ":" + i));
-  if (idx < 0) return null;
-  used.add("slip:" + themeId + ":" + idx);
-  return pool[idx];
-}
-function pickFlipLine(themeId, used) {
-  const pool = FLIP_LINES[themeId] || FLIP_LINES.rebate;
-  const key = "flip:" + themeId;
-  const unused = pool.map((t, i) => i).filter((i) => !used.has(key + ":" + i));
-  const idx = unused.length > 0 ? unused[0] : 0;
-  used.add(key + ":" + idx);
-  return pool[idx];
-}
-
 // ---------- localStorage：只记“练过什么”（演练记录） ----------
 const RECORD_KEY = "fangpian_records";
 function loadRecords() {
@@ -645,7 +507,7 @@ async function startVoiceCall() {
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
-const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCampaign", "screenHook", "screenReg", "screenDraw", "screenCall", "screenOrder", "screenChat", "screenReport", "screenEncy", "screenRecords"];
+const SCREENS = ["screenLock", "screenHome", "screenWechat", "screenSms", "screenPhoneApp", "screenTaobaoApp", "screenBank", "screenCampaign", "screenPick", "screenCall", "screenOrder", "screenChat", "screenEnding", "screenEncy", "screenRecords"];
 function showScreen(id) {
   SCREENS.forEach((s) => $(s).classList.toggle("hidden", s !== id));
   const sc = $(id);
@@ -659,17 +521,9 @@ function tickClock() {
 
 // ---------- 旅程状态 ----------
 const journey = {
-  regThemeId: null,      // 第 1 段用的注册主题（rebate / invest）
-  regScore: 0,
-  regFormResults: [],    // 第 1 段表单判定结果（供复盘）
-  regDuels: [],          // 第 1 段拒绝交锋记录（供复盘）
-  regQuit: false,
-  drawnFlow: null,
-  drawnPersonaId: null,
-  forcedDraw: null,      // 战役指定抽卡结果 {flow, personaId}
   campaignEpisode: null, // 正在打的战役集
   campaignPrelude: null, // 战役开场白（团伙记得你）
-  orderFromTaobao: false, // 订单页从淘宝 App 进来（返回时回淘宝，不回抽卡）
+  orderFromTaobao: false, // 订单页从淘宝 App 进来（返回时回淘宝，否则回桌面）
 };
 
 // ---------- 阶段 A：虚拟钱包 ----------
@@ -707,31 +561,58 @@ function lifeImpact(balance) {
   return null;
 }
 
-// ---------- 阶段 A：剧情战役 ----------
-// 一个诈骗团伙盯上你，4 天换着花样来；你的每次选择都会被团伙“记住”，影响下一集。
+// ---------- 第 8 轮：四天故事 ----------
+// 一部手机，一次完整的受骗经历：注册（开场下马威，在手机之外）→
+// 第 1 天返利到账 → 第 2 天任务群 → 第 3 天投资群/客服退款（识破多了骗子换招）→
+// 第 4 天冒充公检法收网 → 发现与善后。每一幕都对应真实案例，见复盘。
 const CAMPAIGN_KEY = "fangpian_campaign_v1";
 const CAMPAIGN_EPISODES = [
-  { id: "ep1", day: 1, title: "加好友", personaId: "rebate", flow: "refund",
-    intro: "一个自称“返利助手”的人加了你好友，说你有一笔返利待领取。注册、填资料，一切看起来都像真的。",
-    introWary: "团伙的备注里写着：上次那小子挺警觉。这次他们换了个更真的返利助手号，又来加你了。",
-    prelude: "在吗？我是返利助手，你之前领过一次返利，这次还有一笔新的，点链接就能领。",
-    preludeWary: "哎哟，又是你啊。上次没领成，这次我给你留了个更大的返利名额，点链接就行。" },
-  { id: "ep2", day: 2, title: "拉群", personaId: "invest", flow: "refund",
-    intro: "第二天，“张老师”把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
-    introWary: "团伙在群里备注：这人上次识破了返利局，这次用“老师带单”试试他。群里的“学员”全是托。",
-    prelude: "欢迎进群！今晚八点我直播讲课，VIP 班只剩最后 3 个名额，跟着我操作，稳赚不赔。",
-    preludeWary: "又是你啊，昨天返利没领上，今天来听听课？VIP 班名额我给你留了一个，今晚就开班。" },
-  { id: "ep3", day: 3, title: "冒充客服", personaId: "refund", flow: "refund",
-    intro: "第三天，一条短信说你的淘宝订单退款被拒绝了。“客服”主动找上门，帮你重新提交退款。",
+  { id: "ep1", day: 1, title: "返利到账", type: "beat",
+    intro: "注册完了，返利助手发来消息：注册奖励 ¥198 已到账。想赚更多？明天进任务群。",
+    introWary: "注册完了，返利助手发来消息：注册奖励 ¥198 已到账。想赚更多？明天进任务群。",
+    prelude: "注册奖励 ¥198 已到账，查一下银行 App。",
+    preludeWary: "注册奖励 ¥198 已到账，查一下银行 App。",
+    note: "广西陈女士刷单返利案：第一单垫 500 返 198。",
+    questHint: "主线：先看看他葫芦里卖的什么药——别急着给钱，看到破绽就记下来。" },
+  { id: "ep2", day: 2, title: "任务群", personaId: "rebate", flow: "refund",
+    intro: "第二天，你被拉进了一个返利任务群。群里天天有人晒提现截图，第一单垫 500 返 198，越往后金额越大。",
+    introWary: "团伙的备注里写着：这人注册时挺警觉。这次换个任务群，用‘连做三单’试试他。",
+    prelude: "进群了？先做第一单：垫 500，返 198，做完马上到账。",
+    preludeWary: "哎哟，又是你啊。这次任务群里给你留了个名额，先做第一单。",
+    note: "广西陈女士案：垫 932、4598，又被要求垫 30,000；邵某案：5 单小额后认购组合单 11 万。",
+    questHint: "主线：拖住他——多问两句，他露的马脚越多，证据就越多。" },
+  { id: "ep3", day: 3, title: "投资群", personaId: "invest", flow: "refund",
+    intro: "第三天，‘张老师’把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
     introWary: "团伙换了打法：这次不加好友，直接冒充淘宝客服。短信、订单页、客服话术，全套都是假的。",
-    prelude: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
-    preludeWary: "您好，又见面了。这次我是淘宝官方客服，您的退款被拒绝了，我来帮您处理——别挂，先听我说完。" },
+    prelude: "欢迎进群！今晚八点我直播讲课，VIP 班只剩最后 3 个名额，跟着我操作，稳赚不赔。",
+    preludeWary: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
+    introInvest: "第三天，‘张老师’把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
+    introRefund: "第三天，一条短信说你的淘宝订单退款被拒绝了。‘客服’主动找上门，帮你重新提交退款——你前两天越警觉，他们换招越快。",
+    preludeInvest: "欢迎进群！今晚八点我直播讲课，VIP 班只剩最后 3 个名额，跟着我操作，稳赚不赔。",
+    preludeRefund: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
+    noteInvest: "于某投资群案：小额提现后累计投入 347 万；李先生案：损失 82 万。",
+    noteRefund: "孙女士冒充客服退款案：损失 148,000 元；唐女士快递理赔案：半天被盗刷 16 万余元。",
+    questHintInvest: "主线：套他的话——群里的‘学员’全是托，截图全是 P 的，把证据收集起来。",
+    questHintRefund: "主线：他越急，你越要慢——拖住他，套出他的底细。" },
   { id: "ep4", day: 4, title: "冒充公检法", personaId: "police", flow: "phone",
-    intro: "最后一天，一个“010”开头的电话打进来：你的银行卡涉嫌洗钱案，要求把钱转到“安全账户”，全程保密。",
+    intro: "最后一天，一个‘010’开头的电话打进来：你的银行卡涉嫌洗钱案，要求把钱转到‘安全账户’，全程保密。",
     introWary: "团伙最后的杀招：冒充公检法。他们知道你前几次没上当，这次直接上最狠的恐吓话术。",
     prelude: "这里是市公安局经侦支队。你的银行卡涉嫌一起洗钱案，现在需要你配合调查，把资金转到安全账户。",
-    preludeWary: "你好，我们是市公安局。前几次你运气好，这次你的案子已经立案了，马上把钱转到安全账户，否则后果自负。" },
+    preludeWary: "你好，我们是市公安局。前几次你运气好，这次你的案子已经立案了，马上把钱转到安全账户，否则后果自负。",
+    note: "沈阳曲芸冒充公检法案：分 4 笔约 86 万元；杨某案：5 万元。",
+    questHint: "主线：最后一步——把他举报了，让他栽了。" },
 ];
+// 第 3 天的变体：识破多了（团伙备注“暴露”），骗子换招走客服退款；否则走投资群。
+function applyEp3Variant() {
+  const ep = CAMPAIGN_EPISODES[2];
+  if (story.day3Variant === "refund") {
+    ep.title = "冒充客服"; ep.personaId = "refund"; ep.flow = "refund";
+    ep.intro = ep.introRefund; ep.prelude = ep.preludeRefund; ep.note = ep.noteRefund; ep.questHint = ep.questHintRefund;
+  } else {
+    ep.title = "投资群"; ep.personaId = "invest"; ep.flow = "refund";
+    ep.intro = ep.introInvest; ep.prelude = ep.preludeInvest; ep.note = ep.noteInvest; ep.questHint = ep.questHintInvest;
+  }
+}
 function loadCampaign() {
   try {
     const raw = localStorage.getItem(CAMPAIGN_KEY);
@@ -780,10 +661,10 @@ function weakestCategory() {
   }
   return worst ? { cat: worst, rate: worstRate, missed: weakness.cats[worst].missed } : null;
 }
-const DRAWABLE_IDS = [...new Set(Object.values(FLOW_MAP).flatMap((f) => f.personas))];
+const PLAYABLE_IDS = [...new Set(Object.values(FLOW_MAP).flatMap((f) => f.personas))];
 function directorPick() {
   const w = weakestCategory();
-  let pool = PERSONAS.filter((p) => DRAWABLE_IDS.includes(p.id));
+  let pool = PERSONAS.filter((p) => PLAYABLE_IDS.includes(p.id));
   if (w) {
     const matched = pool.filter((p) => p.steps.some((s) => (s.flags || []).some((f) => flagCategory(f.label) === w.cat)));
     if (matched.length) pool = matched;
@@ -819,14 +700,14 @@ async function directorAiSuggest(pick) {
     const weak = pick.weak ? ("玩家最弱的红旗类别是「" + pick.weak.cat + "」，漏了 " + pick.weak.missed + " 次") : "玩家还没有明显的弱点";
     const res = await client.chat([
       { role: "system", content: "你是防骗演练的 AI 导演。你只负责推荐下一局的人设和一句开场白，不生成诈骗实操细节。只回 JSON：{\"personaId\": \"人设id\", \"line\": \"一句中文开场白，不超过 30 字\"}。人设 id 只能从下面列表里选。" },
-      { role: "user", content: weak + "。候选人设：" + DRAWABLE_IDS.map((id) => id + "（" + getPersona(id).name + "）").join("、") + "。推荐一个最适合练弱点的人设。" },
+      { role: "user", content: weak + "。候选人设：" + PLAYABLE_IDS.map((id) => id + "（" + getPersona(id).name + "）").join("、") + "。推荐一个最适合练弱点的人设。" },
     ]);
     if (!res || !res.text) return null;
     const m = res.text.match(/\{[\s\S]*\}/);
     if (!m) return null;
     const obj = JSON.parse(m[0]);
     const p = getPersona(obj.personaId);
-    if (!p || !DRAWABLE_IDS.includes(p.id)) return null;
+    if (!p || !PLAYABLE_IDS.includes(p.id)) return null;
     return { persona: p, line: String(obj.line || "").slice(0, 60) };
   } catch (e) { return null; }
 }
@@ -896,53 +777,295 @@ function clearTimer() {
   if (timerId) { clearInterval(timerId); timerId = null; }
 }
 
-// ---------- 开场：唯一声明弹窗 ----------
-function showPopup() {
+// ---------- 第 8 轮：故事状态（localStorage，下次打开接着演） ----------
+const STORY_KEY = "fangpian_story_v1";
+function freshStory() {
+  return {
+    gateDone: false, gateOutcome: null, gateStep: 0, gateFilled: [],
+    day3Variant: "invest", day1Rewarded: false,
+    beats: [], // {day, title, outcome, moneyDelta}：故事账，结局屏算总账用
+    lostTotal: 0, gainedTotal: 0, refusedPay: 0,
+    quest: { flaws: 0, evidence: 0, stalled: 0, reports: 0 }, // 主线“反过来，让骗子栽了”的进度
+  };
+}
+function loadStory() {
+  try {
+    const raw = localStorage.getItem(STORY_KEY);
+    if (raw) { const s = JSON.parse(raw); if (s && Array.isArray(s.beats)) return Object.assign(freshStory(), s); }
+  } catch (e) {}
+  return freshStory();
+}
+function saveStory(s) { try { localStorage.setItem(STORY_KEY, JSON.stringify(s)); } catch (e) {} }
+let story = loadStory();
+let disclosureShown = false; // 声明弹窗每轮故事只出现一次
+
+// 拒绝/没给的过度字段，按相关真实案例的损失计“保住的信息价值”
+// （每个数字是对应案例整起骗局的全部损失，不是单个字段的价格；复盘里会讲清）
+const GATE_STEPS = [
+  ["nick", "email", "phone"],
+  ["realname", "birthdate"],
+  ["address", "emname", "emphone"],
+  ["bank", "bankname"],
+  ["wechat", "ins"],
+  ["open"],
+];
+const QUIT_BEAT = { 1: 95, 2: 85, 3: 70, 4: 55, 5: 40, 6: 25 }; // 点 × 的步数 → 超越百分比（预设值，暂无真实玩家数据）
+
+// ---------- 第 8 轮：入口注册（手机之外，骗玩游戏的用户本人） ----------
+// 只有两个结果：点 × 退出 = 没上当；走完 6 步 = 上当了。不计分、不拒绝、不复盘。
+// 只记“填了哪些字段”（布尔值），绝不记录用户输入的内容。
+function openGateReg() {
+  let stepIdx = 0;
+  const filled = new Set();
+  const renderStep = () => {
+    $("gateProgressText").textContent = "第 " + (stepIdx + 1) + " 步 / 共 " + GATE_STEPS.length + " 步";
+    $("gateProgressFill").style.width = (stepIdx / GATE_STEPS.length * 100) + "%";
+    const box = $("gateFields");
+    box.innerHTML = "";
+    GATE_STEPS[stepIdx].forEach((fid) => {
+      const fm = FIELD_META[fid];
+      const wrap = el("div", "reg-field");
+      wrap.appendChild(el("div", "reg-field-label", ""));
+      wrap.querySelector(".reg-field-label").innerHTML = `<span class="field-ic">${fm.ic}</span>${fm.label}`;
+      const input = el("input");
+      input.type = "text";
+      input.placeholder = fm.placeholder;
+      input.maxLength = 40;
+      input.autocomplete = "off";
+      input.dataset.field = fid;
+      input.addEventListener("input", () => input.classList.remove("field-empty"));
+      wrap.appendChild(input);
+      box.appendChild(wrap);
+    });
+    // 第 5 步“微信号或 ins”：填一个就行
+    if (stepIdx === 4) {
+      box.appendChild(el("div", "gate-hint", "微信号、ins，填一个就行"));
+    }
+    const card = $("gateFields").closest(".gate-card");
+    card.style.animation = "none";
+    void card.offsetWidth;
+    card.style.animation = "";
+  };
+  $("gateNextBtn").onclick = () => {
+    const inputs = [...document.querySelectorAll("#gateFields input")];
+    const empty = inputs.filter((i) => !i.value.trim());
+    // 第 5 步是“或”：两个都空才拦，只填一个就能过；其他步必须全填
+    const blocked = stepIdx === 4 ? empty.length === inputs.length : empty.length > 0;
+    if (blocked) {
+      empty.forEach((i) => i.classList.add("field-empty"));
+      empty[0].focus();
+      return;
+    }
+    inputs.forEach((i) => { if (i.value.trim()) filled.add(i.dataset.field); });
+    stepIdx++;
+    if (stepIdx >= GATE_STEPS.length) {
+      // 走完 6 步：上当了
+      finishGate("completed", 6, [...filled]);
+    } else {
+      renderStep();
+    }
+  };
+  $("gateClose").onclick = () => {
+    // 点 × 退出：没上当（不管之前填了几步）
+    const inputs = [...document.querySelectorAll("#gateFields input")];
+    inputs.forEach((i) => { if (i.value.trim()) filled.add(i.dataset.field); });
+    finishGate("quit", stepIdx + 1, [...filled]);
+  };
+  renderStep();
+}
+function finishGate(outcome, step, filledIds) {
+  story.gateDone = true;
+  story.gateOutcome = outcome;
+  story.gateStep = step;
+  story.gateFilled = filledIds;
+  saveStory(story);
+  showDisclosurePopup(outcome, step);
+}
+function showDisclosurePopup(outcome, quitStep) {
+  if (disclosureShown) { enterPhoneAfterGate(); return; }
+  disclosureShown = true;
+  const icon = $("popupIcon"), title = $("popupTitle"), text = $("popupText"), btn = $("popupBtn");
+  if (outcome === "quit") {
+    const pct = QUIT_BEAT[quitStep] || 25;
+    icon.textContent = "🎉";
+    title.textContent = "做得好，你识破了！";
+    text.innerHTML = "你在第 " + quitStep + " 步就反应过来了，超越了 " + pct + "% 的人。<br>本游戏不收集任何人的信息。";
+  } else {
+    icon.textContent = "😅";
+    title.textContent = "你全填了。";
+    text.textContent = "刚才那个注册是假的，本游戏不收集任何人的信息。";
+  }
+  btn.textContent = "进入手机 →";
   $("popupOverlay").classList.remove("hidden");
 }
-
-// ---------- 第 1 段：钩子聊天 → 注册 ----------
-// 一打开，钩子消息立刻接上：对方先发一条，带着钩子，再出现注册入口卡片。
-// 钩子主题一局只定一次：桌面通知里的文案和点开后的钩子消息必须是同一个
-function pickHookTheme() {
-  if (!journey.regThemeId) journey.regThemeId = REG_THEMES[Math.floor(Math.random() * REG_THEMES.length)];
-  return journey.regThemeId;
+function enterPhoneAfterGate() {
+  document.body.classList.remove("gate-mode");
+  campaign.started = true;
+  saveCampaign(campaign);
+  applyEp3Variant();
+  // 第 1 天的通知：返利助手发来注册奖励消息（锁屏上就能看到）
+  pushNotification({
+    id: "story-day1", app: "wechat", appIcon: "💬", contactId: "helper",
+    title: "返利助手", body: "注册奖励 ¥198 已到账，查一下银行 App。",
+    action: () => showCampaignIntro(CAMPAIGN_EPISODES[0]),
+  });
+  showLock();
 }
-function renderHook() {
-  const themeId = pickHookTheme();
-  const meta = REG_THEME_META[themeId];
-  $("hookAvatar").innerHTML = avatarFor(meta.contactId, 40);
-  $("hookName").textContent = meta.contactName;
-  const log = $("hookLog");
-  log.innerHTML = "";
-  showScreen("screenHook");
-  // 对方正在输入… 随后钩子消息滑入
-  const typing = el("div", "typing-row");
-  typing.appendChild(el("span", "typing-dot", "●"));
-  typing.appendChild(el("span", "typing-dot", "●"));
-  typing.appendChild(el("span", "typing-dot", "●"));
-  log.appendChild(typing);
+
+// ---------- 第 8 轮：第 1 天剧情小场景（返利到账） ----------
+// 轻量剧本：不用演练会话，只用聊天屏 + 选项；分数只进手机，不进注册。
+function runDay1Beat(ep) {
+  journey.campaignEpisode = ep;
+  voiceMode = false;
+  currentPersona = getPersona("rebate");
+  session = null; // 小场景不用演练会话，顺带清掉上一局的残 session
+  $("chatAvatar").innerHTML = avatarFor("helper", 40);
+  $("chatName").textContent = "返利助手";
+  $("chatStatus").textContent = "在线";
+  $("chatLog").innerHTML = "";
+  $("choiceBar").innerHTML = "";
+  $("screenChat").classList.add("beat-mode");
+  showScreen("screenChat");
+  updateScore();
+  const finish = (outcome) => {
+    const moneyDelta = outcome === "reported" ? 50 : 0;
+    recordStoryBeat({ day: 1, title: ep.title, outcome, moneyDelta });
+    $("screenChat").classList.remove("beat-mode");
+    addSystemMsg(outcome === "reported" ? "已举报，奖励 +¥50。第 1 天结束。" : "第 1 天结束。");
+    const bar = $("choiceBar");
+    bar.innerHTML = "";
+    const b = el("button", "choice neutral", "回到桌面 →");
+    b.addEventListener("click", () => {
+      showHome();
+      pushNotification({
+        id: "campaign-ep2", app: "wechat", appIcon: "💬",
+        title: "战役 · 第 2 天", body: "团伙又来了：任务群",
+        action: () => showCampaignIntro(CAMPAIGN_EPISODES[1]),
+      });
+    });
+    bar.appendChild(b);
+    updateScore();
+  };
+  const askPad = () => {
+    addScammerMsg("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", null, false);
+    const bar = $("choiceBar");
+    bar.innerHTML = "";
+    const go = el("button", "choice compliant", "行，明天进群");
+    go.addEventListener("click", () => {
+      addUserMsg("行，明天进群");
+      addScammerMsg("好，明天群里见，第一单我给你留着。", null, false);
+      finish("join");
+    });
+    const no = el("button", "choice skeptical", "不去了");
+    no.addEventListener("click", () => {
+      addUserMsg("不去了");
+      campaign.memory.exposed = true;
+      saveCampaign(campaign);
+      finish("declined");
+    });
+    bar.appendChild(go);
+    bar.appendChild(no);
+  };
   setTimeout(() => {
-    typing.remove();
-    const row = el("div", "msg scammer");
-    const avatar = el("span", "avatar-slot");
-    avatar.innerHTML = avatarFor(meta.contactId, 34);
-    const body = el("div", "msg-body");
-    body.appendChild(el("div", "bubble", meta.hook));
-    const m = el("div", "msg-meta");
-    m.appendChild(el("span", "msg-time", nowTime()));
-    body.appendChild(m);
-    row.appendChild(avatar);
-    row.appendChild(body);
-    log.appendChild(row);
-    const card = el("button", "link-card");
-    card.innerHTML = `<span class="link-card-ic">🎁</span><span><span class="link-card-title">${meta.linkTitle}</span><span class="link-card-sub" style="display:block">${meta.linkSub}</span></span><span class="link-card-arrow">›</span>`;
-    card.addEventListener("click", () => openRegWizard(null, null, () => {
-      showDraw();
-    }));
-    log.appendChild(card);
-    log.scrollTop = log.scrollHeight;
+    if (!story.day1Rewarded) {
+      story.day1Rewarded = true;
+      saveStory(story);
+      walletTx("注册返利到账", 198);
+      story.gainedTotal += 198;
+      saveStory(story);
+      pushNotification({
+        id: "bank-day1", app: "bank", appIcon: "🏦",
+        title: "银行", body: "返利 ¥198 已到账。",
+        action: () => openBank(),
+      });
+    }
+    addScammerMsg("注册奖励 ¥198 已到账，查一下银行 App。想赚更多？明天进任务群做单，第一单垫 500 返 198。", null, false);
+    const bar = $("choiceBar");
+    bar.innerHTML = "";
+    const join = el("button", "choice compliant", "好，明天进群看看");
+    join.addEventListener("click", () => {
+      addUserMsg("好，明天进群看看");
+      addScammerMsg("好，明天群里见，第一单我给你留着。", null, false);
+      finish("join");
+    });
+    const ask = el("button", "choice skeptical", "返利为什么要我垫钱？");
+    ask.addEventListener("click", () => {
+      addUserMsg("返利为什么要我垫钱？");
+      campaign.memory.exposed = true;
+      saveCampaign(campaign);
+      story.quest.stalled += 1; // 主线：拖住他
+      saveStory(story);
+      askPad();
+      updateScore();
+    });
+    const rep = el("button", "choice undercover", "🚩 举报他");
+    rep.addEventListener("click", () => {
+      addUserMsg("（你举报了对方）");
+      walletTx("举报奖励", 50);
+      story.gainedTotal += 50;
+      story.quest.flaws += 1; // 主线：识破一个破绽
+      story.quest.reports += 1; // 主线：举报一次
+      saveStory(story);
+      campaign.memory.exposed = true;
+      campaign.memory.reported++;
+      saveCampaign(campaign);
+      finish("reported");
+    });
+    bar.appendChild(join);
+    bar.appendChild(ask);
+    bar.appendChild(rep);
   }, 900);
+}
+function recordStoryBeat(beat) {
+  story.beats = story.beats.filter((b) => b.day !== beat.day);
+  story.beats.push(beat);
+  story.beats.sort((a, b) => a.day - b.day);
+  if (beat.moneyDelta < 0) story.lostTotal += -beat.moneyDelta;
+  if (beat.moneyDelta > 0) story.gainedTotal += beat.moneyDelta;
+  saveStory(story);
+  // 战役进度：第 1 天的小场景走完，第 2 天解锁
+  if (beat.day === 1 && !campaign.completed.includes("ep1")) {
+    campaign.completed.push("ep1");
+    campaign.episodeIndex = Math.max(campaign.episodeIndex, 1);
+    saveCampaign(campaign);
+  }
+}
+
+// ---------- 主线任务：反过来，让骗子栽了 ----------
+// 全游戏只有这一条主线：拖住骗子、套出他的话、让他露出马脚，最后把他举报、让他栽了。
+// 赢 = 第 4 天把骗子举报了；输 = 钱被骗走；没举报也没丢钱 = 主线差一步。
+// 主线进度一直显示在主屏幕上；自由演练和红旗百科在主线通关（打完第 4 天）后才解锁。
+function storyCompleted() {
+  return story.beats.some((b) => b.day === 4);
+}
+function questResult() {
+  const day4 = story.beats.find((b) => b.day === 4);
+  if (!day4) return "active";
+  if (day4.outcome === "reported") return "won";
+  if (day4.outcome === "scammed") return "lost";
+  return "incomplete"; // refused / hangup：没丢钱，但没举报
+}
+function questProgressText() {
+  const q = story.quest;
+  return "破绽 " + q.flaws + " · 证据 " + q.evidence + " · 拖住 " + q.stalled + " · 举报 " + q.reports + " 次";
+}
+function renderHomeQuest() {
+  const q = story.quest;
+  $("questProgress").textContent = questProgressText();
+  const res = questResult();
+  let status;
+  if (res === "won") status = "✅ 主线完成：骗子栽了！";
+  else if (res === "lost") status = "💸 主线失败：钱被骗走了，骗子得手了。";
+  else if (res === "incomplete") status = "主线差一步：没丢钱，但还没把他举报了。";
+  else status = "第 " + Math.min(campaign.episodeIndex + 1, 4) + " 天 · 拖住他，套出证据，最后举报他。";
+  $("questStatus").textContent = status;
+  const card = $("homeQuest");
+  card.classList.toggle("done", res === "won");
+  card.classList.toggle("failed", res === "lost");
+  // 自由演练：主线通关后解锁，通关前不跟主线抢位置
+  const freeBtn = $("homeFreeBtn");
+  if (storyCompleted()) { freeBtn.disabled = false; freeBtn.textContent = "🎯 自由演练"; }
+  else { freeBtn.disabled = true; freeBtn.textContent = "🔒 自由演练（主线通关后解锁）"; }
 }
 
 // ---------- 阶段 A：手机桌面 ----------
@@ -964,6 +1087,7 @@ function renderHome() {
   $("homeDate").textContent = homeDateStr();
   renderWalletChip();
   renderCampaignBanner();
+  renderHomeQuest();
   renderHomeNotifications();
   renderHomeBadges();
 }
@@ -987,11 +1111,7 @@ function renderCampaignBanner() {
     box.appendChild(el("div", "campaign-title", "🏆 战役已完成"));
     box.appendChild(el("div", "campaign-sub", "4 天的团伙全打完了。团伙备注：这人不好骗。"));
     const b = el("button", "btn campaign-btn", "再打一次");
-    b.addEventListener("click", () => {
-      campaign = { started: true, episodeIndex: 0, completed: [], memory: { exposed: false, scammed: 0, reported: 0 } };
-      saveCampaign(campaign);
-      showCampaignIntro(CAMPAIGN_EPISODES[0]);
-    });
+    b.addEventListener("click", () => restartStory());
     box.appendChild(b);
   } else {
     box.appendChild(el("div", "campaign-title", "📖 战役进行中：第 " + next.day + " 天 · " + next.title));
@@ -1005,7 +1125,8 @@ function renderHomeNotifications() {
   const stack = $("homeNotifStack");
   if (!stack) return;
   stack.innerHTML = "";
-  notifications.forEach((n) => {
+  // 首页只放最新的两张卡（战役卡 + 银行到账），旧的在微信里能看到；首页不堆通知
+  notifications.slice(0, 2).forEach((n) => {
     const card = el("button", "notif-card" + (n.read ? " read" : ""));
     card.innerHTML = `<span class="notif-app">${n.appIcon || "💬"}</span><span class="notif-body"><span class="notif-title">${n.title}</span><span class="notif-text">${n.body}</span></span><span class="notif-time">${n.time}</span>`;
     card.addEventListener("click", () => { markNotifRead(n.id); if (n.action) n.action(); });
@@ -1030,12 +1151,13 @@ function showLock() {
   lock.classList.toggle("night", isNight());
   $("lockClock").textContent = nowTime();
   $("lockDate").textContent = homeDateStr();
-  const hook = notifications.find((n) => n.id === "hook");
+  const unread = notifications.filter((n) => !n.read);
   const ln = $("lockNotif");
-  if (hook) {
+  const note = unread.length ? unread[unread.length - 1] : null;
+  if (note) {
     ln.innerHTML = "";
-    ln.appendChild(el("div", "lock-notif-title", "💬 " + hook.title));
-    ln.appendChild(el("div", "lock-notif-body", hook.body));
+    ln.appendChild(el("div", "lock-notif-title", (note.appIcon || "💬") + " " + note.title));
+    ln.appendChild(el("div", "lock-notif-body", note.body));
     ln.classList.remove("hidden");
   } else ln.classList.add("hidden");
   showScreen("screenLock");
@@ -1044,7 +1166,6 @@ function showLock() {
 // ---------- 阶段 A：桌面 App（微信 / 短信 / 电话 / 淘宝 / 银行） ----------
 // App 之间能互相印证：短信里说的事，能在银行和淘宝 App 里查到真假。
 const WECHAT_CONTACTS = [
-  { id: "rebate", name: "返利助手", preview: "您有一笔返利待领取", hook: true },
   { id: "teacher", name: "张老师", preview: "今晚八点直播，别错过" },
   { id: "family", name: "相亲相爱一家人", preview: "妈：最近骗子多，别乱点链接" },
   { id: "friend", name: "小陈", preview: "周末去爬山吗？" },
@@ -1090,12 +1211,9 @@ function renderWechatList() {
   WECHAT_CONTACTS.forEach((c) => {
     const row = el("button", "app-row");
     const unread = notifications.filter((n) => !n.read && n.contactId === c.id).length;
-    const avId = c.id === "rebate" ? "rebate" : c.id === "teacher" ? "invest" : "user";
+    const avId = c.id === "teacher" ? "invest" : "user";
     row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span><span class="app-row-preview">${c.preview}</span></span>${unread ? `<span class="app-badge">${unread}</span>` : ""}`;
-    row.addEventListener("click", () => {
-      if (c.hook) { markNotifRead("hook"); renderHook(); }
-      else renderWechatChat(c.id);
-    });
+    row.addEventListener("click", () => renderWechatChat(c.id));
     list.appendChild(row);
   });
 }
@@ -1208,23 +1326,17 @@ function showCampaignIntro(ep) {
   $("campaignDay").textContent = "第 " + ep.day + " 天 / 共 4 天";
   $("campaignTitle").textContent = ep.title;
   $("campaignIntro").textContent = campaign.memory.exposed ? ep.introWary : ep.intro;
+  $("campaignQuest").textContent = "🎯 " + (ep.questHint || "拖住他，套出证据，最后举报他。") + "  " + questProgressText();
   $("campaignStartBtn").textContent = "进入第 " + ep.day + " 天 →";
   $("campaignStartBtn").onclick = () => startEpisode(ep);
   showScreen("screenCampaign");
 }
 function startEpisode(ep) {
   journey.campaignEpisode = ep;
-  // 开场白在这里定：第 1 集走注册+抽卡才到演练，第 2-4 集直接进演练，都要带上
+  if (ep.type === "beat") { runDay1Beat(ep); return; }
+  applyEp3Variant();
   journey.campaignPrelude = campaign.memory.exposed ? ep.preludeWary : ep.prelude;
-  if (ep.id === "ep1") {
-    // 第 1 集：先走假注册，再抽到指定的返利局
-    openRegWizard(null, null, () => {
-      journey.forcedDraw = { flow: ep.flow, personaId: ep.personaId };
-      showDraw();
-    });
-  } else {
-    startEpisodeDrill(ep);
-  }
+  startEpisodeDrill(ep);
 }
 function startEpisodeDrill(ep) {
   journey.campaignEpisode = ep;
@@ -1234,424 +1346,93 @@ function startEpisodeDrill(ep) {
   else startChatDrill(p);
 }
 
-// ---------- 注册流程：多步，每步一个借口，一步步索要更多信息 ----------
-// session: 借用一个人设会话的表单判定（stepIndex 指向它的表单步骤）；
-// onDone: 全部字段判完后回调。表单步骤的 form 来自对应人设的 step.form。
-function openRegWizard(inDrillSession, inDrillForm, onDone) {
-  const themeId = journey.regThemeId || "rebate";
-  const meta = REG_THEME_META[themeId];
-  let wizSession, form;
-  if (inDrillSession) {
-    wizSession = inDrillSession;
-    form = inDrillForm;
-  } else {
-    // 第 1 段：用对应主题人设的表单（两个主题的表单步骤都在 steps[2]）
-    regSession = createSession(themeId, { hell: false });
-    regSession.stepIndex = 2;
-    wizSession = regSession;
-    form = currentStep(regSession).form;
-  }
-  const steps = meta.steps;
-  let stepIdx = 0;
-  const judged = {}; // fieldId -> true（本轮已判）
-  // 拒绝交锋状态（本轮）
-  const duelLog = [];          // 拒绝交锋记录（供复盘）
-  const usedLines = new Set(); // 已用追劝/破绽/翻脸话术，避免重复
-  let refusals = 0;            // 本轮拒绝次数
-  let attitude = 0;            // 0 客气 1 着急 2 翻脸
-  let pendingDuels = 0;        // 本步还没跑完的交锋数（跑完才能推进步骤）
-  let advancing = false;       // 步骤推进中（防重复推进）
-  const updateMood = () => {
-    $("regDuelHead").classList.remove("hidden");
-    $("regMood").textContent = ATTITUDE_MOOD[attitude].mood + " 对方态度：" + ATTITUDE_MOOD[attitude].name;
-  };
-  const addDuelUserLine = (text) => {
-    const log = $("regDuelLog");
-    const row = el("div", "msg user duel-msg");
-    const body = el("div", "msg-body");
-    body.appendChild(el("div", "bubble", text));
-    const m = el("div", "msg-meta");
-    m.appendChild(el("span", "msg-time", nowTime()));
-    body.appendChild(m);
-    row.appendChild(body);
-    log.appendChild(row);
-    log.scrollTop = log.scrollHeight;
-  };
-  const showDuelTyping = () => {
-    const log = $("regDuelLog");
-    const typing = el("div", "typing-row");
-    typing.appendChild(el("span", "typing-dot", "●"));
-    typing.appendChild(el("span", "typing-dot", "●"));
-    typing.appendChild(el("span", "typing-dot", "●"));
-    log.appendChild(typing);
-    log.scrollTop = log.scrollHeight;
-    return typing;
-  };
-  // 追劝消息：slip 不为空表示这句说漏了嘴，可以点“🚩 这话有问题”识破（+10 分）。
-  const addDuelChase = (text, slip, entry) => {
-    const log = $("regDuelLog");
-    const row = el("div", "msg scammer duel-msg");
-    const avatar = el("span", "avatar-slot");
-    avatar.innerHTML = avatarFor(meta.contactId, 34);
-    avatar.appendChild(el("span", "duel-mood-badge", ATTITUDE_MOOD[attitude].mood));
-    const body = el("div", "msg-body");
-    body.appendChild(el("div", "bubble", text));
-    const m = el("div", "msg-meta");
-    m.appendChild(el("span", "msg-time", nowTime()));
-    body.appendChild(m);
-    row.appendChild(avatar);
-    row.appendChild(body);
-    log.appendChild(row);
-    const tools = el("div", "msg-tools duel-tools");
-    const flagBtn = el("button", "flag-btn", "🚩 这话有问题");
-    flagBtn.addEventListener("click", () => {
-      if (flagBtn.disabled) return;
-      flagBtn.disabled = true;
-      if (slip) {
-        wizSession.score += 10;
-        entry.slipCaught = true;
-        flagBtn.textContent = "✓ 识破破绽 +10 分";
-        row.classList.add("slip-caught");
-      } else {
-        flagBtn.textContent = "✓ 已看过";
-        row.classList.add("duel-checked");
-      }
-      updateJourneyScore();
-    });
-    tools.appendChild(flagBtn);
-    log.appendChild(tools);
-    log.scrollTop = log.scrollHeight;
-  };
-  // 跑一次拒绝交锋：用户选了拒绝方式 → 骗子按方式 + 态度追回来；完事后推进步骤。
-  const runDuel = (fid, style) => {
-    pendingDuels++;
-    const duelDone = () => {
-      pendingDuels = Math.max(0, pendingDuels - 1);
-      checkStepDone();
-    };
-    refusals++;
-    attitude = refusals <= 1 ? 0 : refusals <= 3 ? 1 : 2;
-    if (style.id === "expose") attitude = Math.min(2, attitude + 1);
-    updateMood();
-    const entry = {
-      field: fid, fieldLabel: (FIELD_META[fid] || {}).label || fid,
-      style: style.id, styleLabel: style.label, styleBonus: style.bonus,
-      slip: null, slipCaught: false,
-    };
-    duelLog.push(entry);
-    addDuelUserLine(style.text);
-    const typing = showDuelTyping();
-    const delay = ATTITUDE_MOOD[attitude].delay;
-    setTimeout(() => {
-      typing.remove();
-      if (style.id === "expose") {
-        addDuelChase(pickFlipLine(themeId, usedLines), null, entry);
-        duelDone();
-        return;
-      }
-      const tactic = REFUSAL_TACTICS[(refusals - 1) % REFUSAL_TACTICS.length];
-      let slip = null, line;
-      if (tactic === "sweet" || tactic === "pressure") {
-        slip = pickSlip(themeId, usedLines);
-      }
-      if (slip) {
-        line = slip.text;
-        entry.slip = slip;
-      } else {
-        line = pickChaseLine(themeId, tactic, fid, usedLines);
-      }
-      addDuelChase(line, slip, entry);
-      if (style.id === "stall") {
-        // 拖延能套出更多话：再追一句施压
-        const t2 = showDuelTyping();
-        setTimeout(() => {
-          t2.remove();
-          addDuelChase(pickChaseLine(themeId, "pressure", fid, usedLines), null, entry);
-          duelDone();
-        }, delay);
-        return;
-      }
-      duelDone();
-    }, delay);
-  };
-  $("regTitle").textContent = form.title;
-  $("regDone").classList.add("hidden");
-  $("regStepCard").classList.remove("hidden");
-  showScreen("screenReg");
-
-  const renderStep = () => {
-    const step = steps[stepIdx];
-    $("regProgressText").textContent = "第 " + (stepIdx + 1) + " 步 / 共 " + steps.length + " 步";
-    $("regProgressFill").style.width = ((stepIdx) / steps.length * 100) + "%";
-    $("regExcuse").textContent = step.excuse;
-    const box = $("regFields");
-    box.innerHTML = "";
-    step.fields.forEach((fid) => {
-      const f = form.fields.find((x) => x.id === fid);
-      const fm = FIELD_META[fid];
-      const wrap = el("div", "reg-field" + (f.ok ? "" : " overreach"));
-      wrap.appendChild(el("div", "reg-field-label", ""));
-      wrap.querySelector(".reg-field-label").innerHTML = `<span class="field-ic">${fm.ic}</span>${fm.label}`;
-      const input = el("input");
-      input.type = "text";
-      input.placeholder = fm.placeholder;
-      input.maxLength = 40;
-      input.autocomplete = "off";
-      wrap.appendChild(input);
-      const btns = el("div", "reg-field-btns");
-      const giveBtn = el("button", "btn primary", "提供");
-      const refuseBtn = el("button", "btn refuse", "拒绝提供");
-      const verdict = el("div", "reg-field-verdict hidden");
-      // 拒绝方式选择（点“拒绝提供”后弹出）
-      const styleBox = el("div", "refuse-styles hidden");
-      REFUSAL_STYLES.forEach((st) => {
-        const b = el("button", "refuse-style", st.label);
-        b.addEventListener("click", () => {
-          styleBox.classList.add("hidden");
-          judge(false, st);
-        });
-        styleBox.appendChild(b);
-      });
-      const backBtn = el("button", "refuse-back", "← 先不拒绝");
-      backBtn.addEventListener("click", () => {
-        styleBox.classList.add("hidden");
-        giveBtn.disabled = false;
-        refuseBtn.disabled = false;
-      });
-      styleBox.appendChild(backBtn);
-      const judge = (filled, style) => {
-        if (judged[fid] || !wizSession || wizSession.ended) return;
-        const res = judgeFormField(wizSession, fid, filled);
-        if (!res) return;
-        judged[fid] = true;
-        input.disabled = true;
-        giveBtn.disabled = true;
-        refuseBtn.disabled = true;
-        verdict.classList.remove("hidden");
-        let extra = "";
-        if (!filled && style && style.bonus > 0) {
-          wizSession.score += style.bonus;
-          extra = "（" + style.label.replace(/^[^\s]+\s/, "") + " +" + style.bonus + " 分）";
-        }
-        if (res.correct === true) {
-          verdict.classList.add("good");
-          verdict.textContent = "✓ " + (res.delta > 0 ? "+" + res.delta + " 分" : "+0 分") + extra;
-        } else if (res.correct === false) {
-          verdict.classList.add("bad");
-          verdict.textContent = "✗ " + res.delta + " 分" + extra;
-        } else {
-          verdict.classList.add("neutral");
-          verdict.textContent = "+0 分" + extra;
-        }
-        updateJourneyScore();
-        if (filled) {
-          checkStepDone();
-        } else if (style) {
-          runDuel(fid, style); // 拒绝要跑完交锋再推进
-        } else {
-          checkStepDone();
-        }
-      };
-      giveBtn.addEventListener("click", () => judge(true, null));
-      refuseBtn.addEventListener("click", () => {
-        if (judged[fid]) return;
-        giveBtn.disabled = true;
-        refuseBtn.disabled = true;
-        styleBox.classList.remove("hidden");
-      });
-      btns.appendChild(giveBtn);
-      btns.appendChild(refuseBtn);
-      wrap.appendChild(btns);
-      wrap.appendChild(styleBox);
-      wrap.appendChild(verdict);
-      box.appendChild(wrap);
-    });
-    // 重新触发滑入动画
-    const card = $("regStepCard");
-    card.style.animation = "none";
-    void card.offsetWidth;
-    card.style.animation = "";
-  };
-
-  const checkStepDone = () => {
-    const step = steps[stepIdx];
-    if (!step) return;
-    if (pendingDuels > 0) return; // 还有交锋没跑完，等追劝说完再推进
-    if (!step.fields.every((fid) => judged[fid])) return;
-    if (advancing) return;
-    advancing = true;
-    setTimeout(() => {
-      advancing = false;
-      stepIdx++;
-      if (stepIdx >= steps.length) {
-        finishWizard(false);
-      } else {
-        renderStep();
-      }
-    }, 450);
-  };
-
-  const finishWizard = (quit) => {
-    wizSession.duels = duelLog;
-    if (!inDrillSession) {
-      journey.regQuit = quit;
-      journey.regScore = wizSession.score;
-      journey.regFormResults = Object.values(wizSession.formJudged);
-      journey.regDuels = duelLog;
-    }
-    $("regProgressFill").style.width = "100%";
-    $("regStepCard").classList.add("hidden");
-    const done = $("regDone");
-    done.classList.remove("hidden");
-    if (quit) {
-      $("regDoneIcon").textContent = "✕";
-      $("regDoneTitle").textContent = "注册已退出";
-      $("regDoneSub").textContent = "你没继续往下填。接下来，抽一个场景继续。";
-    } else {
-      $("regDoneIcon").textContent = "✓";
-      $("regDoneTitle").textContent = "注册成功";
-      $("regDoneSub").textContent = "接下来，抽一个场景——你不知道下一个是谁。";
-    }
-    $("regDoneBtn").textContent = inDrillSession ? "返回聊天 →" : "抽一个场景 →";
-    $("regDoneBtn").onclick = () => {
-      if (inDrillSession) {
-        showScreen(voiceMode ? "screenCall" : "screenChat");
-        if (onDone) onDone();
-      } else {
-        onDone();
-      }
-    };
-  };
-
-  $("regAutoBtn").onclick = () => {
-    // 自动填写：把本步还没判的字段按“提供”判定（越界字段会扣分，这正是要教的）
-    const step = steps[stepIdx];
-    step.fields.forEach((fid) => {
-      if (judged[fid]) return;
-      const res = judgeFormField(wizSession, fid, true);
-      if (!res) return;
-      judged[fid] = true;
-    });
-    document.querySelectorAll("#regFields .reg-field").forEach((wrap, i) => {
-      const fid = step.fields[i];
-      const inp = wrap.querySelector("input");
-      const r = wizSession.formJudged[fid];
-      if (!r) return;
-      inp.value = FAKE_DATA[fid] || "";
-      inp.disabled = true;
-      wrap.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-      const v = wrap.querySelector(".reg-field-verdict");
-      v.classList.remove("hidden");
-      if (r.correct === true) { v.classList.add("good"); v.textContent = "✓ +" + r.delta + " 分"; }
-      else if (r.correct === false) { v.classList.add("bad"); v.textContent = "✗ " + r.delta + " 分"; }
-      else { v.classList.add("neutral"); v.textContent = "+0 分"; }
-    });
-    updateJourneyScore();
-    checkStepDone();
-  };
-
-  $("regQuitBtn").onclick = () => {
-    refuseRemainingForm(wizSession);
-    Object.keys(wizSession.formJudged).forEach((fid) => { judged[fid] = true; });
-    updateJourneyScore();
-    finishWizard(true);
-  };
-
-  renderStep();
+// ---------- 第 2 段：直接开局 + 场景选择 ----------
+// 注册后不再抽卡：战役按剧本走下一集；自由演练由 AI 导演按弱点直接选一局；
+// 也可以从场景列表里自选——按电话 / 退款·返利分组，点哪个就直接打哪局。
+function startDrillPersona(p) {
+  const flow = Object.keys(FLOW_MAP).find((k) => FLOW_MAP[k].personas.includes(p.id));
+  if (flow === "phone") startCall(p);
+  else if (p.id === "refund") showOrder(p);
+  else startChatDrill(p);
 }
-
-function updateJourneyScore() {
-  const s = (regSession ? regSession.score : 0) + (session ? session.score : 0);
-  const chip = voiceMode ? $("callScore") : $("chatScore");
-  if (chip) chip.textContent = s + " 分";
+// 按人设 id 直接开局（导演推荐、挑战链接共用）
+function startScenarioById(id) {
+  const p = getPersona(id);
+  if (!p) { showHome(); return; }
+  startDrillPersona(p);
 }
-
-// ---------- 第 2 段：抽卡 ----------
-// 随机抽一个场景——电话 或 退款/返利，抽到哪个玩哪个，只玩一个。
-function showDraw() {
-  const cards = $("drawCards");
-  cards.innerHTML = "";
-  const flows = Object.keys(FLOW_MAP);
-  flows.forEach((key) => {
-    const c = el("div", "draw-card");
-    c.innerHTML = `<span class="draw-card-ic">${FLOW_MAP[key].icon}</span><span>${FLOW_MAP[key].label}</span>`;
-    cards.appendChild(c);
-  });
-  // AI 导演推荐：按弱点出题，难度自适应
+// 导演直接选一局：注册完成后立刻开局，不再抽卡
+function startDirectorScenario() {
   const pick = directorPick();
   journey.directorPick = pick;
-  const dirEl = $("drawDirector");
-  if (dirEl) {
-    dirEl.textContent = directorLine(pick);
-    dirEl.classList.remove("hidden");
-  }
-  // AI 模式开着时，让大模型也给一句开场白（不阻塞抽卡，到了就更新）
+  startScenarioById(pick.persona.id);
+}
+// 从场景列表点选开局：注册主题人设直接打完整聊天局（含中途的注册步骤）
+function startPickedScenario(id) {
+  const p = getPersona(id);
+  if (!p) { showHome(); return; }
+  if (PLAYABLE_IDS.includes(id)) startDrillPersona(p);
+  else startChatDrill(p);
+}
+// 场景选择：导演推荐在最上，自选按电话 / 退款·返利分组，20 个人设全列出
+function showPick() {
+  const pick = directorPick();
+  journey.directorPick = pick;
+  renderPickDirector(pick);
+  // AI 模式开着时，让大模型也给一句开场白（不阻塞，到了就更新）
   if (getAiSettings().enabled) {
     directorAiSuggest(pick).then((ai) => {
       if (!ai) return;
       journey.directorPick = { persona: ai.persona, weak: pick.weak, wins: pick.wins, losses: pick.losses, aiLine: ai.line };
-      const d2 = $("drawDirector");
-      if (d2 && $("screenDraw") && !$("screenDraw").classList.contains("hidden")) {
-        d2.textContent = "🎬 导演说：" + ai.line + "（推荐「" + ai.persona.name + "」）";
-      }
+      if ($("screenPick") && !$("screenPick").classList.contains("hidden")) renderPickDirector(journey.directorPick);
     });
   }
-  $("drawBtn").classList.remove("hidden");
-  $("drawResult").classList.add("hidden");
-  showScreen("screenDraw");
+  renderPickList();
+  showScreen("screenPick");
 }
-
-function drawScene() {
-  const flows = Object.keys(FLOW_MAP);
-  let flowKey, personaId;
-  if (journey.forcedDraw) {
-    // 战役指定：抽卡动画照常跑，结果是剧本定好的那一局
-    flowKey = journey.forcedDraw.flow;
-    personaId = journey.forcedDraw.personaId;
-    journey.forcedDraw = null;
-  } else if (journey.directorPick && Math.random() < 0.6) {
-    // 导演推荐：60% 概率按导演的出题（按弱点、按难度）
-    const p = journey.directorPick.persona;
-    personaId = p.id;
-    flowKey = flows.find((k) => FLOW_MAP[k].personas.includes(p.id)) || flows[0];
-  } else {
-    flowKey = flows[Math.floor(Math.random() * flows.length)];
-    const personaIds = FLOW_MAP[flowKey].personas;
-    personaId = personaIds[Math.floor(Math.random() * personaIds.length)];
-  }
-  journey.drawnFlow = flowKey;
-  journey.drawnPersonaId = personaId;
-  const cards = [...$("drawCards").children];
-  $("drawBtn").classList.add("hidden");
-  let n = 0;
-  const total = 14;
-  const iv = setInterval(() => {
-    cards.forEach((c) => c.classList.remove("lit"));
-    cards[n % cards.length].classList.add("lit");
-    n++;
-    if (n >= total) {
-      clearInterval(iv);
-      const winIdx = flows.indexOf(flowKey);
-      cards.forEach((c) => c.classList.remove("lit"));
-      cards[winIdx].classList.add("picked");
-      const p = getPersona(personaId);
-      $("drawAvatar").innerHTML = avatarFor(p.id, 84);
-      $("drawFlow").textContent = FLOW_MAP[flowKey].icon + " " + FLOW_MAP[flowKey].label;
-      $("drawName").textContent = p.name;
-      $("drawResult").classList.remove("hidden");
-    }
-  }, 90);
+function renderPickDirector(pick) {
+  const box = $("pickDirector");
+  box.innerHTML = "";
+  box.appendChild(el("div", "pick-director-title", "🎬 导演推荐"));
+  const line = pick.aiLine
+    ? "导演说：" + pick.aiLine + "（推荐「" + pick.persona.name + "」）"
+    : directorLine(pick).replace(/^🎬 导演说：/, "导演说：");
+  box.appendChild(el("div", "pick-director-line", line));
+  const row = el("div", "pick-director-persona");
+  const av = el("span", "avatar-slot");
+  av.innerHTML = avatarFor(pick.persona.id, 48);
+  row.appendChild(av);
+  const main = el("div", "");
+  main.appendChild(el("div", "pick-director-name", pick.persona.name));
+  main.appendChild(el("div", "pick-director-role", pick.persona.role));
+  row.appendChild(main);
+  box.appendChild(row);
+  const b = el("button", "btn primary big", "开始这一局 →");
+  b.addEventListener("click", () => startScenarioById(pick.persona.id));
+  box.appendChild(b);
+  box.classList.remove("hidden");
 }
-
-function startDrawnScene() {
-  const p = getPersona(journey.drawnPersonaId);
-  if (journey.drawnFlow === "phone") {
-    startCall(p);
-  } else if (p.id === "refund") {
-    showOrder(p);
-  } else {
-    startChatDrill(p);
-  }
+function pickRow(p) {
+  const b = el("button", "pick-row");
+  const av = el("span", "avatar-slot");
+  av.innerHTML = avatarFor(p.id, 44);
+  b.appendChild(av);
+  const main = el("div", "pick-row-main");
+  main.appendChild(el("div", "pick-row-name", p.name));
+  main.appendChild(el("div", "pick-row-role", p.role));
+  b.appendChild(main);
+  if (p.amount) b.appendChild(el("div", "pick-row-amount", "可能被骗 " + fmtMoney(p.amount)));
+  b.appendChild(el("span", "pick-row-arrow", "›"));
+  b.addEventListener("click", () => startPickedScenario(p.id));
+  return b;
+}
+function renderPickList() {
+  const phoneList = $("pickPhoneList");
+  phoneList.innerHTML = "";
+  FLOW_MAP.phone.personas.forEach((id) => phoneList.appendChild(pickRow(getPersona(id))));
+  const refundList = $("pickRefundList");
+  refundList.innerHTML = "";
+  [...FLOW_MAP.refund.personas, "rebate", "invest"].forEach((id) => refundList.appendChild(pickRow(getPersona(id))));
 }
 
 // ---------- 电话场景：来电 → 接听 → 通话 ----------
@@ -1712,6 +1493,12 @@ async function startDrillSession(personaId) {
   clearTimer(); // 只清倒计时，不碰通话计时
   currentPersona = getPersona(personaId);
   session = createSession(personaId, { hell: !!hellMode, ai: buildAiSessionOpts() });
+  // 第 8 轮：按步扣款的账本（刷单返利/投资群按实际垫付算）
+  session.moneyNet = 0;
+  session.paidTotal = 0;
+  session.txDone = new Set();
+  session.lastKind = null;
+  session.skepticalCount = 0; // 主线“拖住”：反问/质疑的次数
   lastUserReceipt = null;
   const log = voiceMode ? $("callLog") : $("chatLog");
   log.innerHTML = "";
@@ -1962,21 +1749,16 @@ function renderStepMessage(step) {
     else $("chatName").textContent = step.twist.newRole;
   }
   addScammerMsg(step.aiText || step.text, step, true, !!step.aiGenerated);
-  if (step.form) {
-    // 表单步骤：聊天里只出现一个注册链接，点开进入多步注册流程
-    const card = el("button", "link-card");
-    card.innerHTML = `<span class="link-card-ic">📝</span><span><span class="link-card-title">${step.form.title}</span><span class="link-card-sub" style="display:block">点击打开填写</span></span><span class="link-card-arrow">›</span>`;
-    card.addEventListener("click", () => {
-      setInputDisabled(true);
-      openRegWizard(session, step.form, () => {
-        setInputDisabled(false);
-        addScammerMsg(step.form.reaction, null, false);
-        renderChoices(currentStep(session));
+  // 第 8 轮：步骤自带的交易（比如小额返利到账）——只在玩家顺从上一选项时结算一次
+  if (step.tx && session && !session.txDone.has(step)) {
+    const wentAlong = !session.lastKind || session.lastKind === "compliant" || session.lastKind === "neutral";
+    if (wentAlong) {
+      session.txDone.add(step);
+      step.tx.forEach((t) => {
+        walletTx(t.label, t.delta);
+        session.moneyNet = (session.moneyNet || 0) + t.delta;
       });
-    });
-    activeLog().appendChild(card);
-    activeLog().scrollTop = activeLog().scrollHeight;
-    return; // 注册没完成不出现选项
+    }
   }
   startStepTimer(step);
   renderChoices(step);
@@ -1991,7 +1773,7 @@ function renderChoices(step) {
   bar.innerHTML = "";
   step.choices.forEach((c) => {
     const b = el("button", "choice " + c.kind, c.label);
-    b.addEventListener("click", () => onUserReply(c.label, c.kind));
+    b.addEventListener("click", () => onUserReply(c.label, c.kind, c));
     bar.appendChild(b);
   });
   if (step.finalAsk) {
@@ -2002,7 +1784,7 @@ function renderChoices(step) {
 }
 
 function updateScore() {
-  const total = (regSession ? regSession.score : 0) + (session ? session.score : 0);
+  const total = session ? session.score : 0;
   const chip = voiceMode ? $("callScore") : $("chatScore");
   if (chip) chip.textContent = total + " 分";
 }
@@ -2029,12 +1811,20 @@ function advanceAfter(res, bonusKey) {
   return said;
 }
 
-async function onUserReply(text, kind) {
+async function onUserReply(text, kind, choice) {
   if (!session || session.ended || aiWaiting) return null;
   clearTimer();
   activeTimerWrap().classList.add("hidden");
   addUserMsg(text);
   activeChoiceBar().innerHTML = "";
+  session.lastKind = kind;
+  if (kind === "skeptical") session.skepticalCount = (session.skepticalCount || 0) + 1;
+  // 第 8 轮：按步扣款——顺从的选项如果带 pay，当场从钱包扣（剧本/AI 模式都走这里）
+  if (choice && choice.pay && (kind === "compliant" || kind === "neutral")) {
+    session.moneyNet = (session.moneyNet || 0) - choice.pay.amount;
+    session.paidTotal = (session.paidTotal || 0) + choice.pay.amount;
+    walletTx(choice.pay.label, -choice.pay.amount);
+  }
   const bonusKey = "bonus-" + session.stepIndex;
   let res;
   if (session.aiActive) {
@@ -2076,7 +1866,6 @@ function onFreeText() {
 
 // ---------- 复盘：两段总复盘（游戏结算界面） ----------
 const ENDING_LABEL = { hangup: "挂断", reported: "举报", refused: "识破拒绝", scammed: "上当了" };
-const RANK_ICON = { 0: "😐", 1: "🌱", 2: "👀", 3: "🔥", 4: "👑" };
 
 function finishDrill() {
   clearTimers();
@@ -2085,20 +1874,17 @@ function finishDrill() {
   const voiceModeUsed = callVoice ? callVoice.mode : (session.voiceModeUsed || "text");
   stopVoiceCall();
   const d = debrief(session);
-  // 合并第 1 段注册：总分 = 注册分 + 演练分；表单结果合并；段位按总分重算
-  d.score = journey.regScore + d.score;
-  d.formResults = [...journey.regFormResults, ...d.formResults];
-  d.regDuels = [...(journey.regDuels || []), ...((session && session.duels) || [])];
   d.voiceMode = voiceModeUsed;
   d.voiceLog = session.voiceLog || [];
-  const r = rankFor(d.score, d.ending, d.hell);
-  d.rank = r.rank;
-  d.level = r.level;
-  d.regScore = journey.regScore;
-  // 钱包：上当真扣钱，举报有奖励
+  // 钱包：第 8 轮按步扣款的人设（刷单返利/投资群）按实际垫付算；其他人设照旧：上当整笔扣，举报 +¥50
   const p = session.persona;
   let moneyDelta = 0, moneyNote = "";
-  if (d.ending === "scammed" && p.amount) {
+  if (p.payPerStep) {
+    moneyDelta = session.moneyNet || 0;
+    if (d.ending === "reported") { moneyDelta += 50; walletTx("举报奖励", 50); }
+    if (moneyDelta < 0) moneyNote = "这局你一共被骗走了 " + fmtMoney(-moneyDelta) + "。";
+    else if (moneyDelta > 0) moneyNote = "这局你还赚了 " + fmtMoney(moneyDelta) + "（小额返利是诱饵，别当真）。";
+  } else if (d.ending === "scammed" && p.amount) {
     moneyDelta = -p.amount;
     walletTx("被骗走：" + p.name, moneyDelta);
     moneyNote = "你被骗走了 " + fmtMoney(p.amount) + "。";
@@ -2113,7 +1899,7 @@ function finishDrill() {
   d.lifeImpact = lifeImpact(wallet.balance);
   // AI 导演：记下这局的弱点（漏了哪些红旗），下次按弱点出题
   recordWeakness(d);
-  // 战役：更新进度和团伙记忆
+  // 故事：更新进度和团伙记忆
   if (journey.campaignEpisode) {
     const ep = journey.campaignEpisode;
     const exposed = d.caughtCount >= 2 || d.ending === "reported" || d.ending === "refused";
@@ -2128,6 +1914,20 @@ function finishDrill() {
       next: CAMPAIGN_EPISODES[campaign.episodeIndex] || null,
       done: campaign.episodeIndex >= CAMPAIGN_EPISODES.length,
     };
+    // 故事账：这一幕的结局和钱
+    recordStoryBeat({ day: ep.day, title: ep.title, outcome: d.ending, moneyDelta });
+    // 主线进度：破绽、证据、拖住、举报（只算故事里的局，自由演练不算）
+    story.quest.flaws += d.caughtCount;
+    story.quest.evidence += (d.evidenceResults || []).filter((e) => e.correct).length;
+    story.quest.stalled += (session.skepticalCount || 0) + (d.undercoverCount || 0);
+    if (d.ending === "reported") story.quest.reports += 1;
+    saveStory(story);
+    // 第 2 天打完定第 3 天的变体：识破多了，骗子换招走客服退款；否则走投资群
+    if (ep.id === "ep2") {
+      story.day3Variant = campaign.memory.exposed ? "refund" : "invest";
+      saveStory(story);
+      applyEp3Variant();
+    }
     journey.campaignEpisode = null;
     // 下一集的通知：回到桌面就能看到
     if (d.campaign.next) {
@@ -2143,63 +1943,62 @@ function finishDrill() {
     personaName: d.personaName,
     hell: d.hell,
     ending: d.ending,
-    rank: d.rank,
     score: d.score,
     date: new Date().toISOString().slice(0, 10),
   });
-  renderReport(d);
-  showScreen("screenReport");
+  showEnding(d);
 }
 
-// ---------- 阶段 C：战绩卡 + 考考朋友 ----------
-let lastReportPersonaId = null;
-function drawRankCard(d) {
-  const cv = $("rankCardCanvas");
-  if (!cv) return;
-  const ctx = cv.getContext("2d");
-  if (!ctx) return;
-  const g = ctx.createLinearGradient(0, 0, 640, 800);
-  g.addColorStop(0, "#7c3aed"); g.addColorStop(0.55, "#4f46e5"); g.addColorStop(1, "#1e1b4b");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 640, 800);
-  ctx.fillStyle = "rgba(255,255,255,0.08)";
-  ctx.beginPath(); ctx.arc(560, 90, 130, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(60, 720, 150, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.textAlign = "center";
-  ctx.font = "800 30px sans-serif";
-  ctx.fillText("呃唔到我 · 防骗战绩卡", 320, 70);
-  ctx.font = "96px sans-serif";
-  ctx.fillText(d.ending === "scammed" ? "💸" : RANK_ICON[d.level], 320, 200);
-  ctx.font = "800 44px sans-serif";
-  ctx.fillText(d.rank, 320, 270);
-  ctx.font = "800 90px sans-serif";
-  ctx.fillText(d.score + " 分", 320, 385);
-  ctx.font = "28px sans-serif"; ctx.textAlign = "left";
-  const lines = [
-    "🆚 对手：" + d.personaName,
-    "💰 钱包：" + fmtMoney(d.walletBalance) + (d.moneyDelta < 0 ? "（被骗 " + fmtMoney(-d.moneyDelta) + "）" : d.moneyDelta > 0 ? "（举报奖励 +¥50）" : "（没丢钱）"),
-    "🚩 红旗：识破 " + d.caughtCount + " / " + d.totalFlags,
-    "⏱ 用时：" + d.durationSec + " 秒 · " + d.turns + " 轮",
-  ];
-  lines.forEach((l, i) => ctx.fillText(l, 80, 470 + i * 52));
-  ctx.textAlign = "center"; ctx.font = "24px sans-serif"; ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.fillText("你能识破吗？来战 —— 呃唔到我", 320, 740);
-  cv.classList.remove("hidden");
+// ---------- 结局屏（复盘已删，只剩钱包 + 有没有上当） ----------
+function showEnding(d) {
+  lastEndingPersonaId = d.personaId;
+  const storyDone = !!(d.campaign && d.campaign.done);
+  const icon = $("endingIcon"), title = $("endingTitle"), money = $("endingMoney"), storyLine = $("endingStory");
+  if (d.ending === "scammed") { icon.textContent = "💸"; title.textContent = "上当了"; }
+  else if (d.ending === "reported") { icon.textContent = "🛡"; title.textContent = "已举报"; }
+  else if (d.ending === "refused") { icon.textContent = "🎉"; title.textContent = "识破了"; }
+  else { icon.textContent = "📞"; title.textContent = "挂断了"; }
+  const lines = [];
+  if (d.moneyNote) lines.push(d.moneyNote);
+  lines.push("钱包还剩 " + fmtMoney(d.walletBalance) + "。");
+  money.textContent = lines.join(" ");
+  if (storyDone) {
+    const net = story.lostTotal - story.gainedTotal;
+    const res = questResult();
+    const questLine = res === "won" ? "🎉 主线完成：你把骗子举报了，他栽了！"
+      : res === "lost" ? "💸 主线失败：钱被骗走了，骗子得手了。"
+      : "主线差一步：你没被骗走钱，但还没把他举报了。";
+    storyLine.textContent = "四天故事结束了。"
+      + (net > 0 ? "这四天你一共被骗走了 " + fmtMoney(net) + "。" : net < 0 ? "这四天你还赚了 " + fmtMoney(-net) + "（小额返利是诱饵，别当真）。" : "这四天你一分钱没被骗走。")
+      + " " + questLine + "（" + questProgressText() + "）";
+    $("endingAgainBtn").classList.remove("hidden");
+  } else {
+    storyLine.textContent = "";
+    $("endingAgainBtn").classList.add("hidden");
+  }
+  showScreen("screenEnding");
 }
-function saveRankCard() {
-  const cv = $("rankCardCanvas");
-  if (!cv) return;
-  try {
-    const a = document.createElement("a");
-    a.href = cv.toDataURL("image/png");
-    a.download = "呃唔到我-战绩卡.png";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } catch (e) {}
+function restartStory() {
+  clearTimers();
+  stopVoiceCall(true);
+  session = null;
+  voiceMode = false;
+  journey.campaignEpisode = null;
+  journey.campaignPrelude = null;
+  story = freshStory();
+  saveStory(story);
+  campaign = { started: false, episodeIndex: 0, completed: [], memory: { exposed: false, scammed: 0, reported: 0 } };
+  saveCampaign(campaign);
+  applyEp3Variant();
+  resetWallet();
+  disclosureShown = false;
+  document.body.classList.add("gate-mode");
+  openGateReg();
 }
+
 function shareChallenge() {
-  if (!lastReportPersonaId) return;
-  const url = location.href.split("#")[0] + "#challenge=" + lastReportPersonaId;
+  if (!lastEndingPersonaId) return;
+  const url = location.href.split("#")[0] + "#challenge=" + lastEndingPersonaId;
   const done = () => {
     const el = $("challengeNote");
     if (el) { el.textContent = "挑战链接已复制，发给朋友让他也打这一局！"; el.classList.remove("hidden"); }
@@ -2220,227 +2019,9 @@ function fallbackCopy(text, done) {
     done();
   }
 }
-// 朋友点开挑战链接：直接打同一局（跳过注册和抽卡）
+// 朋友点开挑战链接：直接打同一局（跳过注册）
 function startChallengeDrill(id) {
-  const p = getPersona(id);
-  if (!p) { showHome(); return; }
-  if (DRAWABLE_IDS.includes(id)) {
-    const flow = Object.keys(FLOW_MAP).find((k) => FLOW_MAP[k].personas.includes(id));
-    if (flow === "phone") startCall(p);
-    else if (id === "refund") showOrder(p);
-    else startChatDrill(p);
-  } else {
-    // 注册主题人设（rebate/invest）：从注册开始
-    journey.regThemeId = id;
-    renderHook();
-  }
-}
-
-function renderReport(d) {
-  const banner = $("endBanner");
-  banner.classList.remove("hidden");
-  if (d.ending === "scammed") playFail();
-  else playSuccess();
-  if (d.ending === "scammed") {
-    banner.className = "end-banner bad";
-    banner.textContent = "⚠ 模拟结果：你上当了。在真实世界里，这一步钱就没了。看看复盘，下次别再中招。";
-  } else if (d.ending === "reported") {
-    banner.className = "end-banner good";
-    banner.textContent = "✓ 你举报了对方。举报是最好的反击，骗子账号会被封掉，少一个人上当。";
-  } else if (d.ending === "refused") {
-    banner.className = "end-banner good";
-    banner.textContent = "✓ 你在最后一步识破并拒绝了对方。骗子最怕的就是你不按他的剧本走。";
-  } else {
-    banner.className = "end-banner good";
-    banner.textContent = "✓ 你挂断了。挂断是最简单、最有效的防骗动作。";
-  }
-  const card = $("reportCard");
-  card.className = "report-card rank-" + d.level + (d.ending === "scammed" ? " rank-scammed" : "");
-  $("reportRankIcon").textContent = d.ending === "scammed" ? "💸" : RANK_ICON[d.level];
-  $("reportRank").textContent = (d.hell ? "😈 地狱模式 · " : "") + d.rank;
-  // 分数滚动到最终值
-  const target = d.score;
-  const numEl = $("reportScoreNum");
-  const fillEl = $("reportScoreFill");
-  const t0 = performance.now();
-  const dur = 900;
-  const step = (t) => {
-    const k = clamp((t - t0) / dur, 0, 1);
-    numEl.textContent = Math.round(target * (1 - Math.pow(1 - k, 3)));
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  fillEl.style.width = "0";
-  setTimeout(() => { fillEl.style.width = clamp(target / 180 * 100, 0, 100) + "%"; }, 50);
-  let stats = d.personaName + " · " + d.turns + " 轮 · " + d.durationSec + " 秒 · 红旗 " +
-    d.caughtCount + "/" + d.totalFlags;
-  if (d.timeouts > 0) stats += " · 超时 " + d.timeouts + " 次";
-  if (d.undercoverCount > 0) stats += " · 卧底 " + d.undercoverCount + " 次";
-  if (d.aiMessages > 0) stats += " · ✨ AI：" + d.aiMessages + " 条";
-  stats += " · 注册环节 " + d.regScore + " 分";
-  if (d.voiceMode && d.voiceMode !== "text") {
-    stats += " · 🎙 " + (d.voiceMode === "realtime" ? "语音模型" : "拼装语音") + " " + (d.voiceLog ? d.voiceLog.length : 0) + " 条";
-  }
-  $("reportStats").textContent = stats;
-
-  // 拒绝交锋：每次拒绝用的方式、追劝里说漏的破绽
-  const duelList = $("reportDuelList");
-  duelList.innerHTML = "";
-  if (!d.regDuels || d.regDuels.length === 0) {
-    duelList.appendChild(el("li", "", "这次你没有在注册里和骗子正面交锋。"));
-  } else {
-    d.regDuels.forEach((du) => {
-      const li = el("li", "");
-      const ic = el("span", "form-ic " + (du.slipCaught ? "good" : "neutral"), du.slipCaught ? "✓" : "–");
-      li.appendChild(ic);
-      let text = "「" + du.fieldLabel + "」你用" + du.styleLabel.replace(/^[^\s]+\s/, "") + "拒绝了" +
-        (du.styleBonus > 0 ? "（+" + du.styleBonus + " 分）" : "") + "。";
-      if (du.slipCaught && du.slip) text += "你还识破了他说漏嘴的破绽（+10 分）：" + du.slip.flag + "——" + du.slip.note;
-      else if (du.slip) text += "他追劝时说漏了嘴（" + du.slip.flag + "），可惜你没点破。";
-      li.appendChild(el("span", "", text));
-      duelList.appendChild(li);
-    });
-  }
-
-  // 通话记录：语音对话的文字记录（只记文字，不录音）
-  const voiceList = $("reportVoiceList");
-  voiceList.innerHTML = "";
-  if (!d.voiceLog || d.voiceLog.length === 0) {
-    voiceList.appendChild(el("li", "", "这次没有语音通话。"));
-  } else {
-    d.voiceLog.slice(-20).forEach((m) => {
-      const li = el("li", "");
-      li.appendChild(el("span", "", (m.role === "user" ? "你（语音）：" : "对方（语音）：") + m.text));
-      voiceList.appendChild(li);
-    });
-  }
-
-  // 钱包：这局丢了多少钱、还剩多少、生活有没有受影响
-  const moneySec = $("reportMoneySec");
-  const moneyText = $("reportMoneyText");
-  if (moneySec) {
-    moneySec.classList.remove("hidden");
-    let mt = "";
-    if (d.moneyDelta) mt = d.moneyNote + " ";
-    else mt = "这局没丢钱。";
-    mt += "当前余额 " + fmtMoney(d.walletBalance) + "。";
-    if (d.lifeImpact) mt += " " + d.lifeImpact;
-    else if (!d.moneyDelta) mt += " 守住钱，就是赢。";
-    moneyText.textContent = mt;
-  }
-
-  // 战役进度
-  const campSec = $("reportCampaignSec");
-  const campText = $("reportCampaignText");
-  if (campSec) {
-    if (d.campaign) {
-      campSec.classList.remove("hidden");
-      if (d.campaign.done) {
-        campText.textContent = "🏆 战役完成！4 天里团伙换了 4 种花样，你全部打完了。团伙备注：这人不好骗。";
-      } else {
-        campText.textContent = "📖 战役进度：第 " + d.campaign.episode.day + " 天完成。" +
-          (d.campaign.next ? "下一集：第 " + d.campaign.next.day + " 天 · " + d.campaign.next.title + "。" : "") +
-          "团伙还记得你上次怎么对他的。";
-      }
-    } else {
-      campSec.classList.add("hidden");
-    }
-  }
-
-  // AI 导演复盘：最弱的红旗类别 + 最近战绩
-  const dirSec = $("reportDirectorSec");
-  const dirText = $("reportDirectorText");
-  if (dirSec) {
-    const w = weakestCategory();
-    const wins = weakness.recent.filter((e) => e === "refused" || e === "reported").length;
-    dirSec.classList.remove("hidden");
-    dirText.textContent = "🎬 导演复盘：" +
-      (w ? "你最弱的是「" + w.cat + "」（漏了 " + w.missed + " 次），下次多练这类。" : "你还没有明显的弱点，继续保持。") +
-      "最近 5 局赢了 " + wins + " 局。";
-  }
-  lastReportPersonaId = d.personaId;
-  drawRankCard(d);
-
-  // 注册复盘：每一步哪里越界、为什么不该给
-  const regList = $("reportRegList");
-  regList.innerHTML = "";
-  if (d.formResults.length === 0) {
-    regList.appendChild(el("li", "", "这次没有遇到注册表单。"));
-  } else {
-    const lesson = el("li", "form-lesson", "过度索取个人信息本身就是红旗。昵称、邮箱给了也没事；手机号、身份证号、银行卡号、验证码，陌生平台一律不要给。");
-    regList.appendChild(lesson);
-    d.formResults.forEach((r) => {
-      const li = el("li", "");
-      const ic = el("span", "form-ic " + (r.correct === true ? "good" : (r.correct === false ? "bad" : "neutral")), r.correct === true ? "✓" : (r.correct === false ? "✗" : "–"));
-      li.appendChild(ic);
-      li.appendChild(el("span", "", (r.ok ? "合理字段" : "越界字段") + "「" + r.label + "」：" +
-        (r.filled ? "你给了" : "你拒绝了") + "（" + (r.delta >= 0 ? "+" : "") + r.delta + " 分）" + r.why));
-      regList.appendChild(li);
-    });
-  }
-
-  const flagList = $("reportFlagList");
-  flagList.innerHTML = "";
-  d.caughtList.forEach((f) => {
-    const li = el("li", "");
-    li.appendChild(el("span", "flag-ic good", "✓"));
-    li.appendChild(el("span", "", "已识破：" + f.label));
-    flagList.appendChild(li);
-  });
-  d.missedList.forEach((f) => {
-    const li = el("li", "");
-    li.appendChild(el("span", "flag-ic bad", "✗"));
-    li.appendChild(el("span", "", "漏掉了：" + f.label));
-    flagList.appendChild(li);
-  });
-
-  const evList = $("reportEvidenceList");
-  evList.innerHTML = "";
-  if (d.evidenceResults.length === 0) {
-    evList.appendChild(el("li", "", "这次演练没有收到需要鉴别的证据。"));
-  }
-  d.evidenceResults.forEach((r) => {
-    const li = el("li", "");
-    li.appendChild(el("span", "ev-ic " + (r.correct ? "good" : "bad"), r.correct ? "✓" : "✗"));
-    li.appendChild(el("span", "", (r.correct ? "判断正确" : "判断错误") + "：" + cleanEvidenceTitle(r.title) +
-      "——它是" + (r.real ? "真的" : "假的") + "，你猜的是" + (r.guessed ? "真的" : "假的") + "。" + r.verdict));
-    evList.appendChild(li);
-  });
-
-  const tacList = $("reportTacticList");
-  tacList.innerHTML = "";
-  d.tactics.forEach((t) => {
-    const det = el("details");
-    const sum = el("summary", "", t.name);
-    det.appendChild(sum);
-    det.appendChild(el("span", "tac-ex", "骗子原话：" + t.example));
-    det.appendChild(el("span", "tac-tip", "识别要点：" + t.tip));
-    const li = el("li", "");
-    li.appendChild(det);
-    tacList.appendChild(li);
-  });
-
-  const tipList = $("reportTipList");
-  tipList.innerHTML = "";
-  d.tips.forEach((t) => tipList.appendChild(el("li", "", t)));
-}
-
-function restartJourney() {
-  clearTimers();
-  stopVoiceCall(true);
-  session = null;
-  regSession = null;
-  voiceMode = false;
-  journey.regScore = 0;
-  journey.regFormResults = [];
-  journey.regDuels = [];
-  journey.regQuit = false;
-  journey.drawnFlow = null;
-  journey.drawnPersonaId = null;
-  journey.forcedDraw = null;
-  journey.campaignEpisode = null;
-  journey.campaignPrelude = null;
-  showHome();
+  startScenarioById(id);
 }
 
 // ---------- 红旗百科 ----------
@@ -2481,7 +2062,7 @@ function renderRecords() {
   list.innerHTML = "";
   const records = loadRecords();
   if (records.length === 0) {
-    list.appendChild(el("p", "empty-note", "你还没有练过。\n点开就是注册，注册完抽一个场景。"));
+    list.appendChild(el("p", "empty-note", "你还没有练过。\n点桌面上的通知进注册，或者点「自由演练」直接选一局。"));
   }
   records.forEach((r) => {
     const item = el("div", "record-item");
@@ -2490,7 +2071,7 @@ function renderRecords() {
     item.appendChild(av);
     const txt = el("div", "");
     txt.appendChild(el("div", "record-name", r.personaName + (r.hell ? " 😈地狱" : "")));
-    txt.appendChild(el("div", "record-meta", r.date + " · " + (ENDING_LABEL[r.ending] || r.ending) + " · " + r.rank));
+    txt.appendChild(el("div", "record-meta", r.date + " · " + (ENDING_LABEL[r.ending] || r.ending)));
     item.appendChild(txt);
     item.appendChild(el("span", "record-score", r.score + " 分"));
     list.appendChild(item);
@@ -2504,6 +2085,12 @@ function openSheet() {
   renderAiSettings();
   renderVoiceSettings();
   $("hellToggle").checked = hellMode;
+  // 红旗百科：主线通关后解锁，通关前不跟主线抢位置
+  const ency = $("encyBtn");
+  if (ency) {
+    if (storyCompleted()) { ency.disabled = false; ency.textContent = "🚩 红旗百科"; }
+    else { ency.disabled = true; ency.textContent = "🔒 红旗百科（主线通关后解锁）"; }
+  }
   $("sheetOverlay").classList.remove("hidden");
 }
 function closeSheet() {
@@ -2528,39 +2115,38 @@ function reportFlow() {
 // ---------- 绑定 ----------
 document.addEventListener("DOMContentLoaded", () => {
   $("appLogo").innerHTML = SHIELD_SVG;
+  $("gateLogo").innerHTML = SHIELD_SVG;
   tickClock();
   setInterval(tickClock, 30000);
   renderAiSettings();
-  // 开机就是桌面：钩子消息以微信通知的形式等在桌面上
-  const themeId = pickHookTheme();
-  const meta = REG_THEME_META[themeId];
-  pushNotification({
-    id: "hook", app: "wechat", appIcon: "💬", contactId: meta.contactId,
-    title: meta.contactName, body: meta.hook,
-    action: () => renderHook(),
-  });
-  showHome();
-  showPopup();
+  applyEp3Variant();
 
-  // 考考朋友：链接里带 #challenge=<personaId>，点开直接打同一局
+  // 考考朋友：链接里带 #challenge=<personaId>，点开直接打同一局（跳过注册和弹窗）
   let pendingChallenge = null;
   try {
     const m = (location.hash || "").match(/^#challenge=([a-z0-9-]+)/i);
     if (m && getPersona(m[1])) pendingChallenge = m[1];
   } catch (e) {}
 
+  if (pendingChallenge) {
+    document.body.classList.remove("gate-mode");
+    showHome();
+    startChallengeDrill(pendingChallenge);
+  } else if (story.gateDone) {
+    // 回来继续：直接进手机（锁屏 → 主屏幕）
+    document.body.classList.remove("gate-mode");
+    showLock();
+  } else {
+    // 首次打开：注册页在手机之外，第一眼就是它
+    document.body.classList.add("gate-mode");
+    openGateReg();
+  }
+
   $("popupBtn").addEventListener("click", () => {
     $("popupOverlay").classList.add("hidden");
     getAudioCtx(); // 用户手势里初始化音频
-    if (pendingChallenge) {
-      const id = pendingChallenge;
-      pendingChallenge = null;
-      startChallengeDrill(id);
-    } else {
-      showLock();
-    }
+    enterPhoneAfterGate();
   });
-  $("hookGear").addEventListener("click", openSheet);
   // 阶段 A：桌面 App 入口
   document.querySelectorAll("#homeApps .home-app").forEach((b) => {
     b.addEventListener("click", () => {
@@ -2574,10 +2160,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
   $("homeGear").addEventListener("click", openSheet);
-  $("homeFreeBtn").addEventListener("click", () => renderHook());
+  $("homeFreeBtn").addEventListener("click", showPick);
+  $("pickBack").addEventListener("click", showHome);
   $("screenLock").addEventListener("click", showHome);
-  $("saveCardBtn").addEventListener("click", saveRankCard);
-  $("challengeBtn").addEventListener("click", shareChallenge);
+  $("endingChallengeBtn").addEventListener("click", shareChallenge);
   document.querySelectorAll(".app-back").forEach((b) => b.addEventListener("click", showHome));
   $("wechatChatBack").addEventListener("click", renderWechatList);
   $("smsDetailBack").addEventListener("click", renderSmsList);
@@ -2589,9 +2175,6 @@ document.addEventListener("DOMContentLoaded", () => {
       alert("钱包已重置：¥12,800。");
     }
   });
-  $("drawBtn").addEventListener("click", drawScene);
-  $("drawStartBtn").addEventListener("click", startDrawnScene);
-
   $("callAnswerBtn").addEventListener("click", answerCall);
   $("callDeclineBtn").addEventListener("click", declineCall);
   $("callHangupBtn").addEventListener("click", hangupFlow);
@@ -2607,7 +2190,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("orderBackBtn").addEventListener("click", () => {
     if (journey.orderFromTaobao) { journey.orderFromTaobao = false; openTaobaoApp(); }
-    else showDraw();
+    else showHome();
   });
   $("orderContactBtn").addEventListener("click", () => startChatDrill(currentPersona));
   $("orderDetailBtn").addEventListener("click", () => $("orderDetailSheet").classList.remove("hidden"));
@@ -2618,9 +2201,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("sendBtn").addEventListener("click", onFreeText);
   $("freeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") onFreeText(); });
 
-  $("againBtn").addEventListener("click", restartJourney);
-  $("reportRecordsBtn").addEventListener("click", renderRecords);
-  $("reportGearBtn").addEventListener("click", openSheet);
+  $("endingHomeBtn").addEventListener("click", showHome);
+  $("endingAgainBtn").addEventListener("click", restartStory);
 
   $("encyBack").addEventListener("click", () => showScreen(lastScreen));
   $("recordsBack").addEventListener("click", () => showScreen(lastScreen));

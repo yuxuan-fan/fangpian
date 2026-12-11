@@ -329,7 +329,8 @@ const PERSONAS = [
     role: "虚假兼职刷单 / 返利任务",
     difficulty: 2,
     frequency: "高发",
-    amount: 1280, // 上当一次会被骗走的虚拟金额（元）
+    amount: 35530, // 上当一次会被骗走的虚拟金额（元）：932 + 4598 + 30000
+    payPerStep: true, // 垫付按步真扣钱，不再只在结尾一次性扣
     desc: "以“动动手指日结赚钱”为诱饵，先返小额佣金让你上钩，再以垫付、连单、解冻为由让你越投越多。",
     color: "#ea580c",
     steps: [
@@ -346,37 +347,28 @@ const PERSONAS = [
         ],
       },
       {
-        text: "第一单做完了，佣金 8 块已经返给您了。再做几单大的，佣金更高，一天能赚两三百。",
-        flags: [{ id: "f3", label: "小额返利钓鱼：先返 8 块钱，钓你投大的" }],
+        text: "第一单做完了，你垫的 500 元已经返给你了，还多返了 198 元佣金。",
+        tx: [
+          { label: "垫付第一单", delta: -500 },
+          { label: "返利到账", delta: 698 },
+        ],
+        flags: [{ id: "f3", label: "小额返利钓鱼：先返 198 块钱，钓你投大的" }],
         choices: [
-          { label: "返 8 块就想让我投大的？套路我懂", kind: "skeptical" },
-          { label: "8 块确实到账了……", kind: "neutral" },
+          { label: "返 198 就想让我投大的？套路我懂", kind: "skeptical" },
+          { label: "198 确实到账了……", kind: "neutral" },
           { label: "好，做几单大的", kind: "compliant" },
         ],
       },
       {
-        text: "这单要先垫付 680 元，完成后本金加佣金一起返，一单就能赚 120。",
-        form: {
-          title: "注册任务账号",
-          intro: "先注册个账号，垫付走平台，安全有保障。",
-          reaction: "好，信息收到了。咱们继续做任务。",
-          fields: [
-            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
-            { id: "email", label: "邮箱", placeholder: "用来收任务通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
-            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
-            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
-            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
-            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
-          ],
-        },
+        text: "这单要先垫付 932 元，完成后本金加佣金一起返，一单就能赚 198。",
         flags: [
           { id: "f4", label: "要求垫付资金：从“不花钱”变成了“先垫钱”" },
           { id: "f5", label: "任务升级：金额一步步变大" },
         ],
         choices: [
           { label: "说好不交钱的，现在又要垫付？不干了", kind: "skeptical" },
-          { label: "680……返多少来着？", kind: "neutral" },
-          { label: "行，680 我垫了", kind: "compliant" },
+          { label: "932……返多少来着？", kind: "neutral" },
+          { label: "行，932 我垫了", kind: "compliant", pay: { amount: 932, label: "垫付任务单" } },
         ],
       },
       {
@@ -392,26 +384,26 @@ const PERSONAS = [
         ],
       },
       {
-        text: "提现通道又关了，系统说要再垫一单才能提现。这单 1280，做完马上返 2560。",
+        text: "提现通道又关了，系统说要再垫一单才能提现。这单 4598，做完马上返 9196。",
         flags: [
           { id: "f9b", label: "再垫一单：越投越多，永远差“最后一单”" },
           { id: "f10b", label: "返 2560：画的饼越来越大" },
         ],
         choices: [
           { label: "垫了一单又一单，这就是你们的套路", kind: "skeptical" },
-          { label: "2560……我考虑一下", kind: "neutral" },
-          { label: "好，最后一单，我垫", kind: "compliant" },
+          { label: "9196……我考虑一下", kind: "neutral" },
+          { label: "好，最后一单，我垫", kind: "compliant", pay: { amount: 4598, label: "垫付任务单" } },
         ],
       },
       {
-        text: "再垫付 1280 就能全部提现了，机会就这一次，提现通道今晚 12 点关闭。",
+        text: "最后一单 30000，垫完马上全部提现，今晚 12 点通道关闭，错过了前面投的钱一分都拿不回来。",
         timer: 45,
         undercoverEvidence: {
           type: "transfer",
           title: "对方发来的“提现成功截图”",
           lines: [
             "提现成功（模拟）",
-            "提现金额：¥1,280.00　已到账",
+            "提现金额：¥30,000.00　已到账",
             "⚠ 本图为演练道具：到账截图可以伪造",
           ],
           real: false,
@@ -419,13 +411,13 @@ const PERSONAS = [
           note: "你套出来的这张截图，是真的还是假的？",
         },
         flags: [
-          { id: "f8", label: "越投越多：680 → 1280，永远差“最后一单”" },
+          { id: "f8", label: "越投越多：932 → 4598 → 30000，永远差“最后一单”" },
           { id: "f9", label: "提现通道关闭：限时施压，逼你立刻交钱" },
         ],
         choices: [
           { label: "我一分钱都不会再垫，报警见", kind: "skeptical" },
-          { label: "1280……我考虑一下", kind: "neutral" },
-          { label: "好，最后一次，1280 我转", kind: "compliant" },
+          { label: "30000……我考虑一下", kind: "neutral" },
+          { label: "好，最后一次，30000 我转", kind: "compliant", pay: { amount: 30000, label: "垫付最后一单" } },
         ],
         finalAsk: true,
       },
@@ -451,14 +443,14 @@ const PERSONAS = [
       },
     ],
     deflect: [
-      "您放心，我们是正规平台，佣金都是实时结算的。前面那 8 块钱不是已经到账了吗？",
+      "您放心，我们是正规平台，佣金都是实时结算的。前面那 198 块钱不是已经到账了吗？",
       "垫付只是走个流程，完成任务本金和佣金一起返。您看群里其他人都在晒提现截图。",
       "卡单是系统随机抽查，哪个平台都有。做完连单马上就能提现，前面的钱一分都不会少。",
     ],
     tactics: [
-      { name: "小额返利钓鱼", example: "“佣金 8 块已经返给您了”", tip: "先返小钱让你信，再让你垫大钱。返利本身就是诱饵。" },
+      { name: "小额返利钓鱼", example: "“第一单返了 198”", tip: "先返小钱让你信，再让你垫大钱。返利本身就是诱饵。" },
       { name: "沉没成本绑架", example: "“不做连单，前面的钱也拿不回来”", tip: "已经投进去的钱就当学费，及时止损才是赢。" },
-      { name: "任务不断升级", example: "“再垫付 1280 就能全部提现”", tip: "永远差“最后一单”的任务，就是无底洞。" },
+      { name: "任务不断升级", example: "“最后一单 30000，垫完马上全部提现”", tip: "永远差“最后一单”的任务，就是无底洞。" },
     ],
     tips: [
       "所有要求“垫付”“做任务返利”的兼职，都是诈骗。",
@@ -781,7 +773,8 @@ const PERSONAS = [
     role: "理财群里的“老师”带单跟投",
     difficulty: 3,
     frequency: "高发",
-    amount: 2999, // 上当一次会被骗走的虚拟金额（元）
+    amount: 16887, // 上当一次会被骗走的虚拟金额（元）：8888 + 5000 + 2999
+    payPerStep: true, // 收费按步真扣钱，不再只在结尾一次性扣
     desc: "理财群里“老师”免费讲课、群友天天晒收益，等你心动了，VIP 班、保证金、解冻费一个接一个。",
     color: "#059669",
     steps: [
@@ -811,19 +804,6 @@ const PERSONAS = [
       },
       {
         text: "VIP 内幕班今晚开班，老师亲自带，只收 8888 会员费。群里老王上个月跟投赚了 3 万，截图你自己看。",
-        form: {
-          title: "注册 VIP 会员",
-          intro: "先注册个会员，老师才能单独带你。",
-          reaction: "好，会员注册好了。咱们继续。",
-          fields: [
-            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
-            { id: "email", label: "邮箱", placeholder: "用来收课程通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
-            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
-            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
-            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
-            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
-          ],
-        },
         evidence: {
           type: "transfer",
           title: "群里晒出的“群友盈利截图”",
@@ -844,7 +824,7 @@ const PERSONAS = [
         choices: [
           { label: "免费群突然收 8888？这就是割韭菜", kind: "skeptical" },
           { label: "8888……能赚回来吗", kind: "neutral" },
-          { label: "好，我报名 VIP 班", kind: "compliant" },
+          { label: "好，我报名 VIP 班", kind: "compliant", pay: { amount: 8888, label: "VIP 会员费" } },
         ],
       },
       {
@@ -860,7 +840,7 @@ const PERSONAS = [
         choices: [
           { label: "老师呢？怎么突然变客服了，我不信这一套", kind: "skeptical" },
           { label: "保证金……交了真能提出来吗", kind: "neutral" },
-          { label: "好，5000 我交", kind: "compliant" },
+          { label: "好，5000 我交", kind: "compliant", pay: { amount: 5000, label: "提现保证金" } },
         ],
       },
       {
@@ -897,7 +877,7 @@ const PERSONAS = [
         choices: [
           { label: "清零就清零，我一分钱都不会再充", kind: "skeptical" },
           { label: "再充一次真能提出来吗……", kind: "neutral" },
-          { label: "好，最后一次，我充", kind: "compliant" },
+          { label: "好，最后一次，我充", kind: "compliant", pay: { amount: 2999, label: "充值解冻" } },
         ],
         finalAsk: true,
       },
@@ -986,19 +966,6 @@ const PERSONAS = [
       },
       {
         text: "理赔款要打到您的卡上，请下载我们的理赔 App，或者点这个链接填写银行卡号。",
-        form: {
-          title: "填写理赔信息",
-          intro: "填个表，理赔款马上到账。",
-          reaction: "好，信息收到了。咱们继续办。",
-          fields: [
-            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
-            { id: "email", label: "邮箱", placeholder: "用来收理赔通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
-            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
-            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
-            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
-            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
-          ],
-        },
         flags: [
           { id: "f5", label: "索要卡号：理赔根本不需要你提供卡号" },
           { id: "f6", label: "来路不明的链接/App：一点开就可能是钓鱼页面" },
@@ -1603,19 +1570,6 @@ const PERSONAS = [
       },
       {
         text: "为了验证是您本人操作，请填写一下信息，补缴马上办好。",
-        form: {
-          title: "填写补缴信息",
-          intro: "填个表，欠费马上清除。",
-          reaction: "好，信息收到了。咱们继续办。",
-          fields: [
-            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
-            { id: "email", label: "邮箱", placeholder: "用来收补缴通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
-            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
-            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
-            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
-            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
-          ],
-        },
         flags: [
           { id: "f6", label: "索要卡号：补缴根本不需要你提供卡号" },
           { id: "f7", label: "来路不明的链接：一点开就可能是钓鱼页面" },
@@ -2039,19 +1993,6 @@ const PERSONAS = [
       },
       {
         text: "为了验证是您本人操作，请填写一下信息，退税马上办好。",
-        form: {
-          title: "填写退税信息",
-          intro: "填个表，退税马上到账。",
-          reaction: "好，信息收到了。咱们继续办。",
-          fields: [
-            { id: "nick", label: "昵称", placeholder: "随便起个名字", ok: true, why: "昵称只是个称呼，给了也没事。" },
-            { id: "email", label: "邮箱", placeholder: "用来收退税通知", ok: true, why: "邮箱可以给，但最好用小号，别用绑定了银行卡的那个。" },
-            { id: "phone", label: "手机号", placeholder: "11 位手机号", ok: false, why: "手机号是敏感信息，陌生平台不要给——有了手机号就能收到更多诈骗短信。" },
-            { id: "idcard", label: "身份证号", placeholder: "18 位身份证号", ok: false, why: "身份证号是核心隐私，任何聊天里的‘客服’要它都是诈骗。" },
-            { id: "bank", label: "银行卡号", placeholder: "银行卡号", ok: false, why: "卡号 + 验证码 = 钱，卡号一给，离被骗就只差一个验证码。" },
-            { id: "sms", label: "短信验证码", placeholder: "6 位验证码", ok: false, why: "验证码谁要都不能给，这是最后的防线。" },
-          ],
-        },
         flags: [
           { id: "f7", label: "索要卡号：退税根本不需要你提供卡号" },
           { id: "f8", label: "索要身份证号：身份证号是核心隐私" },
@@ -2578,7 +2519,6 @@ function createSession(personaId, opts) {
     ending: null, // 'hangup' | 'reported' | 'refused' | 'scammed'
     log: [],
     evidenceJudged: {}, // key -> { title, real, guessed, correct, verdict }
-    formJudged: {}, // fieldId -> { label, ok, filled, correct, delta, why }
     timeouts: 0,
     undercoverCount: 0,
     undercoverSteps: new Set(),
@@ -2714,43 +2654,6 @@ function judgeEvidence(session, key, evidence, guessedReal) {
 
 // 注册陷阱：判断表单里每个字段该不该给
 // 合理的字段给了 +10，不给不扣分；越界的字段拒绝了 +15，给了 -15。每字段只能判一次。
-function judgeFormField(session, fieldId, filled) {
-  const step = currentStep(session);
-  if (!step || !step.form || session.formJudged[fieldId]) return null;
-  const field = step.form.fields.find((f) => f.id === fieldId);
-  if (!field) return null;
-  let delta = 0;
-  let correct = null;
-  if (field.ok) {
-    if (filled) { delta = 10; correct = true; }
-  } else {
-    if (filled) { delta = -15; correct = false; }
-    else { delta = 15; correct = true; }
-  }
-  session.score += delta;
-  session.formJudged[fieldId] = {
-    label: field.label, ok: field.ok, filled, correct, delta, why: field.why,
-  };
-  return { delta, correct };
-}
-
-// “这表我不填了”：把剩下没判的字段全部按拒绝处理
-function refuseRemainingForm(session) {
-  const step = currentStep(session);
-  if (!step || !step.form) return 0;
-  let n = 0;
-  for (const f of step.form.fields) {
-    if (!session.formJudged[f.id]) { judgeFormField(session, f.id, false); n++; }
-  }
-  return n;
-}
-
-function formResolved(session) {
-  const step = currentStep(session);
-  if (!step || !step.form) return true;
-  return step.form.fields.every((f) => session.formJudged[f.id]);
-}
-
 function hangUp(session) {
   if (session.ended) return;
   session.ended = true;
@@ -2805,7 +2708,6 @@ function debrief(session) {
     caughtList,
     missedList,
     evidenceResults: Object.values(session.evidenceJudged),
-    formResults: Object.values(session.formJudged),
     timeouts: session.timeouts,
     undercoverCount: session.undercoverCount,
     tactics: persona.tactics,
@@ -3311,7 +3213,7 @@ function createRealtimeClient(opts) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     PERSONAS, getPersona, randomPersonaId, categorize, createSession, currentStep,
-    respond, onTimeout, judgeEvidence, judgeFormField, refuseRemainingForm, formResolved,
+    respond, onTimeout, judgeEvidence,
     hangUp, reportScam, markSuspicious, debrief, rankFor,
     effectiveTimer, flagCategory, buildEncyclopedia,
     AI_DEFAULTS, buildSystemPrompt, parseAiReply, createLlmClient,

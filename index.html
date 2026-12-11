@@ -7,6 +7,20 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- 注册入口页：看起来像游戏自己的正常注册（在手机模拟器之外，第一眼就是它） -->
+<div class="reg-gate" id="regGate">
+  <div class="gate-card">
+    <button class="gate-close" id="gateClose" aria-label="退出注册">✕</button>
+    <div class="gate-brand"><span class="app-logo" id="gateLogo"></span>呃唔到我</div>
+    <h1 class="gate-title">注册账号，领取新手奖励</h1>
+    <div class="gate-progress"><span id="gateProgressText">第 1 步 / 共 6 步</span><div class="progress-track"><div class="progress-fill" id="gateProgressFill"></div></div></div>
+    <div class="gate-body">
+      <div id="gateFields"></div>
+      <button class="btn primary big gate-next" id="gateNextBtn">继续 →</button>
+    </div>
+  </div>
+</div>
+
 <div class="page">
   <header class="page-head">
     <div class="app-name"><span class="app-logo" id="appLogo"></span>呃唔到我</div>
@@ -43,6 +57,12 @@
           <div class="home-date" id="homeDate"></div>
         </div>
         <div class="home-wallet" id="homeWalletChip">💰 ¥12,800</div>
+        <div class="home-quest" id="homeQuest">
+          <div class="quest-label">🎯 主线任务</div>
+          <div class="quest-title">反过来，让骗子栽了</div>
+          <div class="quest-progress" id="questProgress"></div>
+          <div class="quest-status" id="questStatus"></div>
+        </div>
         <div class="home-notifs" id="homeNotifStack"></div>
         <div class="home-campaign" id="homeCampaign"></div>
         <div class="home-apps" id="homeApps">
@@ -54,7 +74,7 @@
           <button class="home-app" data-app="settings"><span class="home-app-ic settings">⚙️</span><span class="home-app-name">设置</span></button>
         </div>
         <div class="home-foot">
-          <button class="btn primary big" id="homeFreeBtn">🎲 自由演练</button>
+          <button class="btn primary big" id="homeFreeBtn">🎯 自由演练</button>
           <button class="icon-btn home-gear" id="homeGear" aria-label="设置">⚙</button>
         </div>
       </section>
@@ -117,59 +137,20 @@
           <div class="campaign-day" id="campaignDay"></div>
           <div class="campaign-title-big" id="campaignTitle"></div>
           <p class="campaign-intro" id="campaignIntro"></p>
+          <p class="campaign-quest" id="campaignQuest"></p>
           <button class="btn primary big" id="campaignStartBtn">进入 →</button>
         </div>
       </section>
 
-      <!-- 1. 钩子聊天（第 1 段入口） -->
-      <section id="screenHook" class="screen hidden">
-        <div class="chat-header">
-          <div class="chat-peer"><span class="avatar-slot" id="hookAvatar"></span><div class="chat-peer-text"><div class="chat-peer-name" id="hookName"></div><div class="chat-peer-status">在线</div></div></div>
-          <button class="icon-btn" id="hookGear" aria-label="设置">⚙</button>
-        </div>
-        <div class="chat-log" id="hookLog"></div>
-      </section>
-
-      <!-- 2. 注册流程（多步） -->
-      <section id="screenReg" class="screen hidden">
-        <div class="reg-header">
-          <div class="reg-title" id="regTitle">注册领取</div>
-          <div class="reg-progress"><span id="regProgressText">第 1 步 / 共 5 步</span><div class="progress-track"><div class="progress-fill" id="regProgressFill"></div></div></div>
-        </div>
-        <div class="reg-body" id="regBody">
-          <div class="reg-step-card" id="regStepCard">
-            <div class="reg-excuse" id="regExcuse"></div>
-            <div id="regFields"></div>
-            <div class="duel-head hidden" id="regDuelHead"><span id="regMood">😊 对方态度：客气</span></div>
-            <div class="duel-log" id="regDuelLog"></div>
-            <div class="reg-actions">
-              <button class="btn primary big" id="regAutoBtn">自动填写</button>
-              <button class="btn ghost" id="regQuitBtn">不填了，退出注册</button>
-            </div>
-          </div>
-          <div class="reg-done hidden" id="regDone">
-            <div class="reg-done-icon" id="regDoneIcon">✓</div>
-            <div class="reg-done-title" id="regDoneTitle">注册成功</div>
-            <div class="reg-done-sub" id="regDoneSub"></div>
-            <button class="btn primary big" id="regDoneBtn">抽一个场景 →</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. 抽卡 -->
-      <section id="screenDraw" class="screen hidden">
-        <div class="draw-header">
-          <div class="draw-title">注册完成了</div>
-          <div class="draw-sub">接下来，随机来一个场景——<br>你不知道下一个是谁</div>
-        </div>
-        <div class="draw-director hidden" id="drawDirector"></div>
-        <div class="draw-cards" id="drawCards"></div>
-        <button class="btn primary big draw-go" id="drawBtn">🎲 抽一个场景</button>
-        <div class="draw-result hidden" id="drawResult">
-          <div class="draw-avatar" id="drawAvatar"></div>
-          <div class="draw-flow" id="drawFlow"></div>
-          <div class="draw-name" id="drawName"></div>
-          <button class="btn primary big" id="drawStartBtn">开始 →</button>
+      <!-- 3. 场景选择：导演推荐 + 全部人设 -->
+      <section id="screenPick" class="screen hidden">
+        <div class="sub-header"><button class="icon-btn" id="pickBack">‹</button><span>自由演练</span><span class="order-header-space"></span></div>
+        <div class="sub-scroll">
+          <div class="pick-director hidden" id="pickDirector"></div>
+          <div class="pick-group-title">📞 电话</div>
+          <div id="pickPhoneList" class="pick-list"></div>
+          <div class="pick-group-title">🧾 退款 / 返利</div>
+          <div id="pickRefundList" class="pick-list"></div>
         </div>
       </section>
 
@@ -256,67 +237,17 @@
       </section>
 
       <!-- 5. 复盘报告 -->
-      <section id="screenReport" class="screen hidden">
-        <div class="report-scroll" id="reportScroll">
-          <div id="endBanner" class="end-banner hidden"></div>
-          <div class="report-card" id="reportCard">
-            <div class="report-rank-label">你的防骗段位</div>
-            <div class="report-rank-icon" id="reportRankIcon"></div>
-            <div id="reportRank" class="report-rank"></div>
-            <div class="report-score"><span id="reportScoreNum">0</span> 分</div>
-            <div class="score-bar"><div class="score-bar-fill" id="reportScoreFill"></div></div>
-            <div id="reportStats" class="report-stats"></div>
-          </div>
-          <div class="report-section">
-            <h3>📝 注册复盘</h3>
-            <ul id="reportRegList" class="form-list"></ul>
-          </div>
-          <div class="report-section">
-            <h3>🥊 拒绝交锋</h3>
-            <ul id="reportDuelList" class="form-list"></ul>
-          </div>
-          <div class="report-section">
-            <h3>🎙 通话记录</h3>
-            <ul id="reportVoiceList" class="form-list"></ul>
-          </div>
-          <div class="report-section hidden" id="reportMoneySec">
-            <h3>💰 钱包</h3>
-            <p id="reportMoneyText" class="report-money-text"></p>
-          </div>
-          <div class="report-section hidden" id="reportCampaignSec">
-            <h3>📖 战役</h3>
-            <p id="reportCampaignText" class="report-money-text"></p>
-          </div>
-          <div class="report-section hidden" id="reportDirectorSec">
-            <h3>🎬 导演复盘</h3>
-            <p id="reportDirectorText" class="report-money-text"></p>
-          </div>
-          <div class="report-section">
-            <h3>🏆 战绩卡</h3>
-            <canvas id="rankCardCanvas" width="640" height="800" class="rank-card-canvas hidden"></canvas>
-          </div>
-          <div class="report-section">
-            <h3>🚩 红旗清单</h3>
-            <ul id="reportFlagList" class="flag-list"></ul>
-          </div>
-          <div class="report-section">
-            <h3>🔍 证据鉴定</h3>
-            <ul id="reportEvidenceList" class="evidence-list"></ul>
-          </div>
-          <div class="report-section">
-            <h3>🎭 话术拆解</h3>
-            <ul id="reportTacticList" class="tactic-list"></ul>
-          </div>
-          <div class="report-section">
-            <h3>✅ 记住这几条</h3>
-            <ul id="reportTipList" class="tip-list"></ul>
-          </div>
-          <div class="report-actions">
-            <button id="againBtn" class="btn primary big">🎲 再玩一次</button>
-            <button id="saveCardBtn" class="btn">💾 保存战绩卡</button>
-            <button id="challengeBtn" class="btn">🔗 考考朋友</button>
-            <button id="reportRecordsBtn" class="btn">📋 演练记录</button>
-            <button id="reportGearBtn" class="btn">⚙ 设置</button>
+      <section id="screenEnding" class="screen hidden">
+        <div class="ending-wrap">
+          <div class="ending-icon" id="endingIcon"></div>
+          <h2 class="ending-title" id="endingTitle"></h2>
+          <p class="ending-money" id="endingMoney"></p>
+          <p class="ending-story" id="endingStory"></p>
+          <p class="ending-note">拿不准，就打 96110。</p>
+          <div class="ending-actions">
+            <button id="endingHomeBtn" class="btn primary big">回到桌面 →</button>
+            <button id="endingChallengeBtn" class="btn">🔗 考考朋友</button>
+            <button id="endingAgainBtn" class="btn hidden">🔁 再打一次故事</button>
           </div>
           <div id="challengeNote" class="challenge-note hidden"></div>
         </div>
@@ -377,17 +308,18 @@
         </div>
       </div>
 
-      <!-- 开场唯一声明 -->
-      <div class="popup-overlay" id="popupOverlay">
-        <div class="popup-card">
-          <div class="popup-icon">🛡</div>
-          <div class="popup-text">本游戏不收集任何人的信息</div>
-          <button class="btn primary big" id="popupBtn">知道了</button>
-        </div>
-      </div>
-
       <div class="home-indicator"></div>
     </div>
+  </div>
+</div>
+
+<!-- 注册结束后的声明弹窗（整局只出现一次，盖在页面之上） -->
+<div class="popup-overlay hidden" id="popupOverlay">
+  <div class="popup-card">
+    <div class="popup-icon" id="popupIcon">🛡</div>
+    <div class="popup-title" id="popupTitle"></div>
+    <div class="popup-text" id="popupText"></div>
+    <button class="btn primary big" id="popupBtn">知道了</button>
   </div>
 </div>
 
