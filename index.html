@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>呃唔到我</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <!-- 注册入口页：看起来像游戏自己的正常注册（在手机模拟器之外，第一眼就是它） -->
@@ -77,7 +77,7 @@
 
       <!-- 0a. 微信 -->
       <section id="screenWechat" class="screen hidden">
-        <div class="sub-header"><button class="icon-btn app-back">‹</button><span id="wechatTitle">微信</span><span class="order-header-space"></span></div>
+        <div class="sub-header"><button class="icon-btn app-back" id="wechatBackBtn" aria-label="返回桌面">‹</button><span id="wechatTitle">微信</span><span class="order-header-space"></span></div>
         <div class="sub-scroll">
           <div id="wechatList"></div>
           <div id="wechatChat" class="hidden">
@@ -92,7 +92,6 @@
             <div class="me-profile"><span class="me-avatar">我</span><div><div class="me-name">我</div><div class="me-id">微信号：wxid_fangpian</div></div></div>
             <div class="ios-card">
               <button class="ios-row" id="mePayRow"><span class="ios-row-label">💳 服务</span><span class="ios-chevron">›</span></button>
-              <button class="ios-row" id="meFavRow"><span class="ios-row-label">⭐ 收藏</span><span class="ios-chevron">›</span></button>
               <button class="ios-row" id="meMomentsRow"><span class="ios-row-label">🖼️ 朋友圈</span><span class="ios-chevron">›</span></button>
               <button class="ios-row" id="meSettingsRow"><span class="ios-row-label">⚙️ 设置</span><span class="ios-chevron">›</span></button>
             </div>
@@ -220,18 +219,6 @@
         </div>
       </section>
 
-      <!-- 红旗百科 -->
-      <section id="screenEncy" class="screen hidden">
-        <div class="sub-header"><button class="icon-btn" id="encyBack">‹</button><span>红旗百科</span><span class="order-header-space"></span></div>
-        <div class="sub-scroll"><div id="encyList"></div></div>
-      </section>
-
-      <!-- 演练记录 -->
-      <section id="screenRecords" class="screen hidden">
-        <div class="sub-header"><button class="icon-btn" id="recordsBack">‹</button><span>演练记录</span><span class="order-header-space"></span></div>
-        <div class="sub-scroll"><div id="recordsList"></div></div>
-      </section>
-
       <!-- 设置：全屏 iOS 分组列表 -->
       <div class="sheet-overlay hidden" id="sheetOverlay">
         <div class="settings-sheet">
@@ -241,17 +228,9 @@
             <div class="ios-group">
               <div class="ios-group-title">演练</div>
               <div class="ios-card">
-                <label class="ios-row"><span class="ios-row-label">😈 地狱模式<span class="ios-row-sub">骗子更有耐心，红旗藏得更深</span></span><input type="checkbox" id="hellToggle" class="ios-switch"></label>
                 <label class="ios-row"><span class="ios-row-label">✨ AI 模式<span class="ios-row-sub">让真 AI 扮演骗子</span></span><input type="checkbox" id="aiToggle" class="ios-switch"></label>
               </div>
               <div class="ios-group-foot" id="aiSettings"><div class="ai-note">AI 由游戏专用 API 提供，无需填写。</div><div id="aiStatus" class="ai-status"></div></div>
-            </div>
-            <div class="ios-group">
-              <div class="ios-group-title">内容</div>
-              <div class="ios-card">
-                <button class="ios-row" id="encyBtn"><span class="ios-row-label"><span id="encyLabel">🚩 红旗百科</span><span class="ios-row-sub" id="encySub"></span></span><span class="ios-chevron">›</span></button>
-                <button class="ios-row" id="recordsHomeBtn"><span class="ios-row-label">📋 演练记录</span><span class="ios-chevron">›</span></button>
-              </div>
             </div>
             <div class="ios-group">
               <div class="ios-group-title">钱包</div>
@@ -278,7 +257,7 @@
   </div>
 </div>
 
-<script src="engine.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="engine.js?v=19"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

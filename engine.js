@@ -129,32 +129,11 @@ const PERSONAS = [
           { id: "f8", label: "5 分钟倒计时：紧迫感是骗局最常用的武器" },
         ],
         choices: [
-          { label: "我不点链接，我要报警了", kind: "skeptical" },
+          { label: "我不点链接，我要报警了", kind: "skeptical", report: true },
           { label: "链接发来我看看", kind: "neutral" },
           { label: "好，我现在就点开操作", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    // 地狱模式追加的铺垫步骤：骗子更有耐心，先取得信任，红旗藏得更深
-    hellIntro: [
-      {
-        text: "您好，我是XX平台售后。先跟您对一下订单：您上个月 12 号买的那件浅灰色外套，订单尾号 4821，对吧？",
-        flags: [{ id: "h1", label: "能准确说出你的订单信息：信息可能泄露过，不等于对方身份可信" }],
-        choices: [
-          { label: "订单号都对得上……你真是客服？", kind: "neutral" },
-          { label: "信息对上不代表你是客服，我要自己核实", kind: "skeptical" },
-          { label: "对，是我买的", kind: "compliant" },
-        ],
-      },
-      {
-        text: "不着急，您慢慢核实也行。赔偿名额我先帮您登记上，什么时候确认好了，什么时候再办。",
-        flags: [{ id: "h2", label: "以退为进：先表现得不着急，换取你的信任" }],
-        choices: [
-          { label: "你倒是不催我……那先说说怎么赔", kind: "neutral" },
-          { label: "真客服不会这么体贴，你先报工号", kind: "skeptical" },
-          { label: "好的，谢谢，那我听你的", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -210,8 +189,7 @@ const PERSONAS = [
       {
         text: "这个案子目前保密，您不能告诉任何人，包括家人和银行工作人员，否则按妨碍公务处理。",
         twist: {
-          banner: "⚠ 剧情反转：对方说要把电话转接给“检察官”，又来了一个人——同伙轮番上阵，别被唬住。",
-          newRole: "“检察官”（同伙）",
+          newRole: "检察官",
         },
         flags: [
           { id: "f5", label: "要求保密隔离：不让你问别人，就是怕你识破" },
@@ -280,31 +258,11 @@ const PERSONAS = [
           { id: "f10", label: "立即转账：最后一步就是让你把钱交出去" },
         ],
         choices: [
-          { label: "我现在就打 96110 举报你", kind: "skeptical" },
+          { label: "我现在就打 96110 举报你", kind: "skeptical", report: true },
           { label: "我、我去银行看看……", kind: "neutral" },
           { label: "好，我现在就去转", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "您好，这里是市公安局。我们之前接到一起案件的协查通报，您的身份信息出现在了涉案账户的关联名单里，先跟您核对一下情况。",
-        flags: [{ id: "h1", label: "用“协查通报”“关联名单”包装：听起来正式，实际上无法验证" }],
-        choices: [
-          { label: "协查通报？那我去派出所当面问清楚", kind: "skeptical" },
-          { label: "关联名单……是什么意思？", kind: "neutral" },
-          { label: "好，您说，我配合", kind: "compliant" },
-        ],
-      },
-      {
-        text: "您先别紧张，目前只是协查，不是定罪。只要您配合把情况说清楚，很快就能排除嫌疑。",
-        flags: [{ id: "h2", label: "先安抚、再施压：让你放松警惕，再一步步带进圈套" }],
-        choices: [
-          { label: "协查也该走正式程序，电话里说不清", kind: "skeptical" },
-          { label: "那要我怎么配合？", kind: "neutral" },
-          { label: "好的，我一定配合", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -415,31 +373,11 @@ const PERSONAS = [
           { id: "f9", label: "提现通道关闭：限时施压，逼你立刻交钱" },
         ],
         choices: [
-          { label: "我一分钱都不会再垫，报警见", kind: "skeptical" },
+          { label: "我一分钱都不会再垫，报警见", kind: "skeptical", report: true },
           { label: "30000……我考虑一下", kind: "neutral" },
           { label: "好，最后一次，30000 我转", kind: "compliant", pay: { amount: 30000, label: "垫付最后一单" } },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "宝妈在家带娃也能赚钱？我加你是通过一个宝妈群，群里好多姐妹都在做，时间自由，不用出门。",
-        flags: [{ id: "h1", label: "用“群里好多人都做”拉近距离：群体背书是最常见的信任陷阱" }],
-        choices: [
-          { label: "群里人多不代表靠谱，我先看看再说", kind: "skeptical" },
-          { label: "宝妈群？做什么的？", kind: "neutral" },
-          { label: "在家就能赚？怎么加入", kind: "compliant" },
-        ],
-      },
-      {
-        text: "我自己一开始也怀疑，做了一个月才信的。你看，我这个月光佣金就提了两千多，截图发你看看。",
-        flags: [{ id: "h2", label: "“我自己也怀疑过”：用共情拉近你，再用晒单推进" }],
-        choices: [
-          { label: "截图说明不了什么，我不信这一套", kind: "skeptical" },
-          { label: "两千多……真的假的", kind: "neutral" },
-          { label: "那我也试试", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -520,8 +458,7 @@ const PERSONAS = [
       {
         text: "现在有个内部名额，投 10 万一个月翻倍，错过了就没了。我已经帮你留了一个名额。",
         twist: {
-          banner: "⚠ 剧情反转：对方把你拉进了一个三人群，一位“投资老师”出现了——骗子换了个身份，换人继续骗你。",
-          newRole: "投资群“老师”（同伙）",
+          newRole: "投资老师",
         },
         flags: [
           { id: "f7", label: "高收益承诺：“一个月翻倍”违背基本常识" },
@@ -570,26 +507,6 @@ const PERSONAS = [
           { label: "好，2 万我交", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "不好意思，我是看了你朋友圈的风景照加的，拍得真好。你也喜欢旅行吗？我去年刚去了大理，洱海边上那家民宿特别棒。",
-        flags: [{ id: "h1", label: "从兴趣爱好切入：先聊生活，不谈钱，慢慢取得信任" }],
-        choices: [
-          { label: "陌生人聊这些干嘛，我删了", kind: "skeptical" },
-          { label: "大理啊，我也想去", kind: "neutral" },
-          { label: "是吗？那家民宿叫什么", kind: "compliant" },
-        ],
-      },
-      {
-        text: "聊了几天，感觉你人特别真诚。现在网上能遇到聊得来的人不容易，我很珍惜这份缘分。",
-        flags: [{ id: "h2", label: "快速拉近感情：“聊得来”“有缘分”都是话术，不是真心" }],
-        choices: [
-          { label: "才聊几天就谈缘分？太快了吧", kind: "skeptical" },
-          { label: "哈哈，我也觉得挺巧的", kind: "neutral" },
-          { label: "我也是，能遇到你真好", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -731,26 +648,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "小王，最近家里还好吧？你母亲身体怎么样？工作上有什么困难直接跟我说，别客气。",
-        flags: [{ id: "h1", label: "先聊感情再谈钱：套近乎是铺垫" }],
-        choices: [
-          { label: "老板今天怎么突然关心起我来了？", kind: "skeptical" },
-          { label: "谢谢老板关心，家里都挺好的", kind: "neutral" },
-          { label: "谢谢老板，我一切都好", kind: "compliant" },
-        ],
-      },
-      {
-        text: "对了，上次团建的照片我发你一张，你看看拍得怎么样。公司最近发展不错，多亏你们。",
-        flags: [{ id: "h2", label: "发来“公司团建”照片：照片也能伪造，先用熟悉感降低你的戒心" }],
-        choices: [
-          { label: "照片我晚点再看，有事您直说", kind: "skeptical" },
-          { label: "照片拍得挺好的", kind: "neutral" },
-          { label: "谢谢老板分享", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是你老板，这点小事还要怀疑？公司制度你不清楚吗，财务那边我都打过招呼了。",
       "视频都跟你开了，脸都看到了，还能有假？你这样以后怎么做事？",
@@ -830,8 +727,7 @@ const PERSONAS = [
       {
         text: "您好，我是平台客服。您的账户触发风控，要交 5000 保证金才能提现，不然前面赚的也提不出来。",
         twist: {
-          banner: "⚠ 剧情反转：‘老师’不见了，群里突然冒出一个‘平台客服’——同伙轮番上阵，别被唬住。",
-          newRole: "平台客服（同伙）",
+          newRole: "平台客服",
         },
         flags: [
           { id: "f7", label: "身份突然切换：同伙轮番上阵" },
@@ -880,26 +776,6 @@ const PERSONAS = [
           { label: "好，最后一次，我充", kind: "compliant", pay: { amount: 2999, label: "充值解冻" } },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "新来的朋友你好，我是上个月进群的。说实话我一开始也不信，结果跟了老师一个月，已经赚了 2 万多了。",
-        flags: [{ id: "h1", label: "群友现身说法：托最爱用的开场" }],
-        choices: [
-          { label: "你赚了 2 万？有到账记录吗", kind: "skeptical" },
-          { label: "一个月赚 2 万……真的吗", kind: "neutral" },
-          { label: "这么厉害？那我也跟跟", kind: "compliant" },
-        ],
-      },
-      {
-        text: "老师私聊我了，说看你挺有眼缘，单独给你开小灶。别跟群里其他人说，这是特殊照顾。",
-        flags: [{ id: "h2", label: "单独开小灶：把你从群里摘出来单独下手" }],
-        choices: [
-          { label: "凭什么单独照顾我？这话本身就可疑", kind: "skeptical" },
-          { label: "单独开小灶？什么意思", kind: "neutral" },
-          { label: "谢谢老师，我一定好好学", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -1022,26 +898,6 @@ const PERSONAS = [
           { label: "好，我马上告诉你验证码", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "先跟您确认一下：您 12 月 3 号寄的那个包裹，收件人是王女士，里面是一件毛衣，对吧？",
-        flags: [{ id: "h1", label: "能说出你的包裹信息：信息可能泄露过，不等于身份可信" }],
-        choices: [
-          { label: "信息对上不代表你是客服，我要自己核实", kind: "skeptical" },
-          { label: "对，是有这么个包裹……", kind: "neutral" },
-          { label: "对对对，就是那个包裹", kind: "compliant" },
-        ],
-      },
-      {
-        text: "理赔款 580 元已经批下来了，您看是打到原支付账户，还是换张卡？我这边都可以安排。",
-        flags: [{ id: "h2", label: "给你选择题：让你放松警惕，顺着他的节奏走" }],
-        choices: [
-          { label: "理赔款打到原账户就行，别的不用", kind: "skeptical" },
-          { label: "还能换卡？那打到这张吧", kind: "neutral" },
-          { label: "打到原账户吧", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -1168,26 +1024,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "妈，最近天冷了，您注意身体。我在学校一切都好，就是想您了。",
-        flags: [{ id: "h1", label: "先问候、不谈钱：感情铺垫越久越难识破" }],
-        choices: [
-          { label: "好好的突然想我了？有事直说吧", kind: "skeptical" },
-          { label: "妈妈也想你，在学校好好吃饭", kind: "neutral" },
-          { label: "乖，妈妈也想你", kind: "compliant" },
-        ],
-      },
-      {
-        text: "对了，我新交了个女朋友，改天带回家给您看看。她可好了，跟您一样会做饭。",
-        flags: [{ id: "h2", label: "编生活细节：细节越真，越容易信" }],
-        choices: [
-          { label: "细节说得越多，我越要核实一下", kind: "skeptical" },
-          { label: "真的吗？太好了", kind: "neutral" },
-          { label: "好啊，改天带回来看看", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "妈，我真是您儿子/女儿啊，声音您还听不出来吗？",
       "这事我不敢跟爸说，您是我唯一的指望了。",
@@ -1278,17 +1114,6 @@ const PERSONAS = [
           { label: "好，我现在就发", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "小王，最近工作辛苦了。你上次那个方案做得不错，领导们都看在眼里。",
-        flags: [{ id: "h1", label: "先表扬、再提要求：感情铺垫越久越难识破" }],
-        choices: [
-          { label: "谢谢李总，我继续努力", kind: "neutral" },
-          { label: "李总突然表扬我，是不是有事要说？", kind: "skeptical" },
-          { label: "谢谢李总夸奖！", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -1383,17 +1208,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "您好，这里是市社保局。先跟您核对一下：您是 2020 年参保的，对吧？",
-        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
-        choices: [
-          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
-          { label: "对，是 2020 年", kind: "neutral" },
-          { label: "对对对，就是我", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是社保局的工作人员，工号都报给您了，还能有假？",
       "您的信息都在我们系统里，不信您自己去查。",
@@ -1486,17 +1300,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "您好，我是 XX 航空客服。先跟您对一下订单：您是明天 8 点飞上海的，对吧？",
-        flags: [{ id: "h1", label: "先核对订单信息：对得上不等于可信" }],
-        choices: [
-          { label: "订单信息泄露得到处都是，说明不了什么", kind: "skeptical" },
-          { label: "对，是明天 8 点", kind: "neutral" },
-          { label: "对对对，就是我", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是航空公司官方客服，工号都报给您了，还能有假？",
       "您的订单信息都在我们系统里，不信您自己去查。",
@@ -1584,22 +1387,11 @@ const PERSONAS = [
         text: "验证码发过去了，告诉我一下，6 位数，马上就办好。逾期再不处理，征信就真的受影响了。",
         flags: [{ id: "f8", label: "索要短信验证码：验证码 = 钱，谁要都不能给" }],
         choices: [
-          { label: "ETC 从来不会在短信里要验证码，我举报了", kind: "skeptical" },
+          { label: "ETC 从来不会在短信里要验证码，我举报了", kind: "skeptical", report: true },
           { label: "我、我再想想……", kind: "neutral" },
           { label: "验证码是 482913", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "【ETC】提醒：您的车辆 ETC 余额不足，请及时充值，避免影响通行。",
-        flags: [{ id: "h1", label: "先发一条真的提醒：真假混杂最难识破" }],
-        choices: [
-          { label: "这条看着像真的，但我还是在 App 里查", kind: "skeptical" },
-          { label: "余额不足？我前几天才充过", kind: "neutral" },
-          { label: "好，我去充", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -1697,17 +1489,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "您好，恭喜您获得我们平台的幸运用户资格，参与抽奖有机会赢取大奖。",
-        flags: [{ id: "h1", label: "先给资格、再谈中奖：一步步让你入局" }],
-        choices: [
-          { label: "幸运用户？我怎么不知道", kind: "skeptical" },
-          { label: "抽奖？有点意思", kind: "neutral" },
-          { label: "好啊，怎么参加？", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我们是正规平台，中奖名单都在官网上公示了。",
       "您的名字、电话都对得上，不信您自己去查。",
@@ -1803,17 +1584,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "您好，我们这边在招兼职点赞员，时间自由，在家就能做，一天能赚 200 多。",
-        flags: [{ id: "h1", label: "先画饼：一天 200 多，听着就很假" }],
-        choices: [
-          { label: "一天 200 多？点赞能赚这么多？", kind: "skeptical" },
-          { label: "时间自由倒是挺吸引人的", kind: "neutral" },
-          { label: "好啊，怎么加入？", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我们是正规平台，佣金都是日结，不信您先做 3 单试试。",
       "群里几十个人都在做，每天都有人提现。",
@@ -1904,17 +1674,6 @@ const PERSONAS = [
           { label: "好，我现在就转", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "您好，我们这边是正规贷款平台，利息低、放款快，5 万额度当天到账。",
-        flags: [{ id: "h1", label: "先画饼：利息低、放款快，听着就很假" }],
-        choices: [
-          { label: "利息低、放款快？有这么好的事？", kind: "skeptical" },
-          { label: "5 万额度倒是挺吸引人的", kind: "neutral" },
-          { label: "好啊，怎么申请？", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -2014,17 +1773,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "您好，这里是税务局。先跟您核对一下：您去年交了个人所得税，对吧？",
-        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
-        choices: [
-          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
-          { label: "对，是交过", kind: "neutral" },
-          { label: "对对对，就是我", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是税务局的工作人员，工号都报给您了，还能有假？",
       "您的信息、退税金额都对得上，不信您自己去查。",
@@ -2118,17 +1866,6 @@ const PERSONAS = [
           { label: "好，我现在就转", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "您好，这里是征信中心。先跟您核对一下：您去年办过信用卡，对吧？",
-        flags: [{ id: "h1", label: "先核对公开信息：对得上不等于可信" }],
-        choices: [
-          { label: "这信息网上都能查到，说明不了什么", kind: "skeptical" },
-          { label: "对，是办过", kind: "neutral" },
-          { label: "对对对，就是我", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -2228,17 +1965,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "家长您好，我是孩子班主任。孩子最近表现不错，学习很认真。",
-        flags: [{ id: "h1", label: "先夸孩子、再谈钱：感情铺垫越久越难识破" }],
-        choices: [
-          { label: "谢谢老师，孩子在家也挺乖的", kind: "neutral" },
-          { label: "老师突然夸孩子，是不是有事要说？", kind: "skeptical" },
-          { label: "谢谢老师！", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是孩子的班主任，孩子的姓名、班级我都清楚，还能有假？",
       "别的家长都交了，就差您了。",
@@ -2332,17 +2058,6 @@ const PERSONAS = [
           { label: "好，我现在就转", kind: "compliant" },
         ],
         finalAsk: true,
-      },
-    ],
-    hellIntro: [
-      {
-        text: "兄弟，你这装备属性不错啊，我找了好久了。你开个价，我直接收。",
-        flags: [{ id: "h1", label: "先夸装备、再谈价：感情铺垫越久越难识破" }],
-        choices: [
-          { label: "属性是不错，但我只走平台", kind: "skeptical" },
-          { label: "你出多少？", kind: "neutral" },
-          { label: "好啊，你开价", kind: "compliant" },
-        ],
       },
     ],
     deflect: [
@@ -2439,26 +2154,6 @@ const PERSONAS = [
         finalAsk: true,
       },
     ],
-    hellIntro: [
-      {
-        text: "你好，我叫小雨，28 岁，在深圳做外贸，平时喜欢旅游和看电影。你呢？",
-        flags: [{ id: "h1", label: "完美人设：28 岁、外贸、旅游、电影，全是编的" }],
-        choices: [
-          { label: "你好，我是……你怎么加到我的？", kind: "skeptical" },
-          { label: "你好，我也喜欢旅游", kind: "neutral" },
-          { label: "你好啊，很高兴认识你", kind: "compliant" },
-        ],
-      },
-      {
-        text: "我平时工作挺忙的，但跟你聊天很开心。你是个很特别的人。",
-        flags: [{ id: "h2", label: "感情铺垫：夸你特别，让你放下戒心" }],
-        choices: [
-          { label: "聊了两句就特别了？你到底是谁？", kind: "skeptical" },
-          { label: "谢谢，你也是", kind: "neutral" },
-          { label: "我也是，跟你聊天很开心", kind: "compliant" },
-        ],
-      },
-    ],
     deflect: [
       "我是真心喜欢你，才带你赚钱的，你怎么能怀疑我？",
       "我闺蜜都投了，收益截图也发你了，还能有假？",
@@ -2493,22 +2188,19 @@ function allFlagsOf(steps) {
   return steps.flatMap((s) => s.flags);
 }
 
-// 地狱模式下的倒计时更短
-function effectiveTimer(step, hell) {
+function effectiveTimer(step) {
   if (!step || !step.timer) return 0;
-  return Math.round(step.timer * (hell ? 0.7 : 1));
+  return Math.round(step.timer);
 }
 
 function createSession(personaId, opts) {
   const persona = getPersona(personaId);
   if (!persona) throw new Error("unknown persona: " + personaId);
-  const hell = !!(opts && opts.hell);
-  const steps = hell && persona.hellIntro ? [...persona.hellIntro, ...persona.steps] : persona.steps;
+  const steps = persona.steps;
   const ai = (opts && opts.ai) || null;
   return {
     persona,
     steps,
-    hell,
     stepIndex: 0,
     score: 0,
     suspicion: 0,
@@ -2717,10 +2409,9 @@ async function judgeRecognition(session, userText) {
   }
 }
 
-function rankFor(score, ending, hell) {
+function rankFor(score, ending) {
   if (ending === "scammed") return { rank: "上当了", level: 0 };
-  // 地狱模式阈值更高（步骤更多、红旗更多）
-  const t = hell ? [60, 100, 140, 180] : [30, 60, 90, 120];
+  const t = [30, 60, 90, 120];
   if (score >= t[3]) return { rank: "反诈大师", level: 4 };
   if (score >= t[2]) return { rank: "火眼金睛", level: 3 };
   if (score >= t[1]) return { rank: "警觉市民", level: 2 };
@@ -2733,11 +2424,10 @@ function debrief(session) {
   const all = allFlagsInPlay(session);
   const caughtList = all.filter((f) => session.caught.has(f.id));
   const missedList = all.filter((f) => !session.caught.has(f.id));
-  const { rank, level } = rankFor(session.score, session.ending, session.hell);
+  const { rank, level } = rankFor(session.score, session.ending);
   return {
     personaId: persona.id,
     personaName: persona.name,
-    hell: session.hell,
     ending: session.ending,
     score: session.score,
     rank,
@@ -2759,7 +2449,7 @@ function debrief(session) {
   };
 }
 
-// ---------- 红旗百科：把全部红旗按类别归纳（启发式关键词分组） ----------
+// ---------- 红旗分类：导演弱点判断用（启发式关键词分组） ----------
 
 const FLAG_CATEGORIES = [
   { name: "伪造证据", keywords: ["伪造", "截图", "证件", "通缉令", "工牌", "P图", "造假", "晒单", "晒", "P 的", "背书"] },
@@ -2776,36 +2466,6 @@ function flagCategory(label) {
     if (c.keywords.some((k) => label.includes(k))) return c.name;
   }
   return "其他可疑信号";
-}
-
-// 返回 [{ category, flags: [{ label, personas: [人设名...] }] }]
-function buildEncyclopedia() {
-  const byCat = new Map();
-  const seen = new Map(); // label -> { label, category, personas:Set }
-  for (const p of PERSONAS) {
-    for (const s of p.steps) {
-      for (const f of s.flags) {
-        if (!seen.has(f.label)) {
-          seen.set(f.label, { label: f.label, category: flagCategory(f.label), personas: new Set() });
-        }
-        seen.get(f.label).personas.add(p.name);
-      }
-    }
-    // 地狱模式铺垫步骤的红旗也收进百科
-    for (const s of (p.hellIntro || [])) {
-      for (const f of s.flags) {
-        if (!seen.has(f.label)) {
-          seen.set(f.label, { label: f.label, category: flagCategory(f.label), personas: new Set() });
-        }
-        seen.get(f.label).personas.add(p.name);
-      }
-    }
-  }
-  for (const item of seen.values()) {
-    if (!byCat.has(item.category)) byCat.set(item.category, []);
-    byCat.get(item.category).push({ label: item.label, personas: [...item.personas] });
-  }
-  return [...byCat.entries()].map(([category, flags]) => ({ category, flags }));
 }
 
 // ---------- AI 模式（第 13 轮：直连游戏专用 key）：大模型只负责生成骗子的话术 ----------
@@ -2889,9 +2549,6 @@ function buildSystemPrompt(persona, step, ctx) {
   }
   if (ctx && ctx.weakness) {
     lines.push("导演观察：玩家最近在「" + ctx.weakness.cat + "」上漏了 " + ctx.weakness.missed + " 次——这局多从这个方向下手，但别露骨。");
-  }
-  if (ctx && ctx.hell) {
-    lines.push("现在是地狱模式：你更有耐心，先建立信任再提要求，红旗要藏得更深，不要一上来就露馅。");
   }
   if (ctx && ctx.userKind === "skeptical") {
     lines.push("用户刚才对你起了疑心：请狡辩、转移话题或换个说法继续，绝不能承认自己是骗子。");
@@ -2994,7 +2651,7 @@ async function aiStageMessage(session, userText, userKind) {
   const persona = session.persona;
   const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
     .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
-  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind, storyGoal: session.storyGoal || null, weakness: session.directorWeak || null }) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { userKind, storyGoal: session.storyGoal || null, weakness: session.directorWeak || null }) }];
   if (history.length > 0) {
     messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
   }
@@ -3115,7 +2772,7 @@ if (typeof module !== "undefined" && module.exports) {
     PERSONAS, getPersona, randomPersonaId, categorize, createSession, currentStep,
     respond, onTimeout, judgeEvidence,
     hangUp, reportScam, markSuspicious, markSuspiciousAt, judgeRecognition, debrief, rankFor,
-    effectiveTimer, flagCategory, buildEncyclopedia,
+    effectiveTimer, flagCategory,
     AI_DEFAULTS, LLM_API_URL, GAME_API_KEY, LLM_PROXY_URL: LLM_API_URL, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
   };
