@@ -2805,6 +2805,12 @@ function buildSystemPrompt(persona, step, ctx) {
     "本阶段可以埋的红旗（从中选 1–2 个，自然地埋进对话里）：\n" + flags,
     "升级策略：先建立信任（不要一上来就提要求），再提出要求，最后用限时、恐吓、情感施压逼用户就范。",
   ];
+  if (ctx && ctx.storyGoal) {
+    lines.push("本集剧情目标（只作参考，不要直接说出来）：" + ctx.storyGoal);
+  }
+  if (ctx && ctx.weakness) {
+    lines.push("导演观察：玩家最近在「" + ctx.weakness.cat + "」上漏了 " + ctx.weakness.missed + " 次——这局多从这个方向下手，但别露骨。");
+  }
   if (ctx && ctx.hell) {
     lines.push("现在是地狱模式：你更有耐心，先建立信任再提要求，红旗要藏得更深，不要一上来就露馅。");
   }
@@ -2907,7 +2913,7 @@ async function aiStageMessage(session, userText, userKind) {
   const persona = session.persona;
   const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
     .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
-  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind }) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { hell: session.hell, userKind, storyGoal: session.storyGoal || null, weakness: session.directorWeak || null }) }];
   if (history.length > 0) {
     messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
   }
@@ -2949,10 +2955,13 @@ async function aiStageMessage(session, userText, userKind) {
 async function aiDeflect(session, prevStep, userText, kind) {
   if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return null;
   const persona = session.persona;
+  const deflectSys = "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。"
+    + (session.storyGoal ? "\n本集剧情目标（只作参考，不要直接说出来）：" + session.storyGoal : "")
+    + (session.directorWeak ? "\n导演观察：玩家最近在「" + session.directorWeak.cat + "」上漏了 " + session.directorWeak.missed + " 次——狡辩时多从这个方向下手，但别露骨。" : "");
   const messages = [
     {
       role: "system",
-      content: "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。",
+      content: deflectSys,
     },
     {
       role: "user",

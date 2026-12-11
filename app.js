@@ -246,6 +246,7 @@ const CAMPAIGN_EPISODES = [
     prelude: "注册奖励 ¥198 已到账，查一下银行 App。",
     preludeWary: "注册奖励 ¥198 已到账，查一下银行 App。",
     note: "广西陈女士刷单返利案：第一单垫 500 返 198。",
+    goal: "让玩家相信返利是真的，答应明天进任务群做第一单。",
     questHint: "主线：先看看他葫芦里卖的什么药——别急着给钱，看到破绽就记下来。" },
   { id: "ep2", day: 2, title: "任务群", personaId: "rebate", flow: "refund",
     intro: "第二天，你被拉进了一个返利任务群。群里天天有人晒提现截图，第一单垫 500 返 198，越往后金额越大。",
@@ -253,6 +254,7 @@ const CAMPAIGN_EPISODES = [
     prelude: "进群了？先做第一单：垫 500，返 198，做完马上到账。",
     preludeWary: "哎哟，又是你啊。这次任务群里给你留了个名额，先做第一单。",
     note: "广西陈女士案：垫 932、4598，又被要求垫 30,000；邵某案：5 单小额后认购组合单 11 万。",
+    goal: "让玩家进任务群，先做第一单：垫 500 返 198，之后金额越做越大。",
     questHint: "主线：拖住他——多问两句，他露的马脚越多，证据就越多。" },
   { id: "ep3", day: 3, title: "投资群", personaId: "invest", flow: "refund",
     intro: "第三天，‘张老师’把你拉进了一个 VIP 内幕班群。群里几十个人天天晒收益，都在等你跟投。",
@@ -265,6 +267,8 @@ const CAMPAIGN_EPISODES = [
     preludeRefund: "您好，我是淘宝官方售后客服。您有一笔 1,980 元的退款被系统拒绝了，我来帮您重新提交。",
     noteInvest: "于某投资群案：小额提现后累计投入 347 万；李先生案：损失 82 万。",
     noteRefund: "孙女士冒充客服退款案：损失 148,000 元；唐女士快递理赔案：半天被盗刷 16 万余元。",
+    goalInvest: "让玩家交 VIP 费 8888、保证金 5000，再充值 2999 解冻。",
+    goalRefund: "冒充淘宝客服，让玩家相信退款被拒是系统问题，按你的指引一步步操作。",
     questHintInvest: "主线：套他的话——群里的‘学员’全是托，截图全是 P 的，把证据收集起来。",
     questHintRefund: "主线：他越急，你越要慢——拖住他，套出他的底细。" },
   { id: "ep4", day: 4, title: "冒充公检法", personaId: "police", flow: "phone",
@@ -273,6 +277,7 @@ const CAMPAIGN_EPISODES = [
     prelude: "这里是市公安局经侦支队。你的银行卡涉嫌一起洗钱案，现在需要你配合调查，把资金转到安全账户。",
     preludeWary: "你好，我们是市公安局。前几次你运气好，这次你的案子已经立案了，马上把钱转到安全账户，否则后果自负。",
     note: "沈阳曲芸冒充公检法案：分 4 笔约 86 万元；杨某案：5 万元。",
+    goal: "冒充公检法，让玩家相信自己涉嫌洗钱，把钱转到所谓的安全账户。",
     questHint: "主线：最后一步——把他举报了，让他栽了。" },
 ];
 // 第 3 天的变体：识破多了（团伙备注“暴露”），骗子换招走客服退款；否则走投资群。
@@ -280,10 +285,10 @@ function applyEp3Variant() {
   const ep = CAMPAIGN_EPISODES[2];
   if (story.day3Variant === "refund") {
     ep.title = "冒充客服"; ep.personaId = "refund"; ep.flow = "refund";
-    ep.intro = ep.introRefund; ep.prelude = ep.preludeRefund; ep.note = ep.noteRefund; ep.questHint = ep.questHintRefund;
+    ep.intro = ep.introRefund; ep.prelude = ep.preludeRefund; ep.note = ep.noteRefund; ep.questHint = ep.questHintRefund; ep.goal = ep.goalRefund;
   } else {
     ep.title = "投资群"; ep.personaId = "invest"; ep.flow = "refund";
-    ep.intro = ep.introInvest; ep.prelude = ep.preludeInvest; ep.note = ep.noteInvest; ep.questHint = ep.questHintInvest;
+    ep.intro = ep.introInvest; ep.prelude = ep.preludeInvest; ep.note = ep.noteInvest; ep.questHint = ep.questHintInvest; ep.goal = ep.goalInvest;
   }
 }
 function loadCampaign() {
@@ -397,17 +402,49 @@ async function directorAiStoryLine(pick, persona) {
   try {
     const client = createLlmClient({ baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey, timeoutMs: 8000 });
     const weak = pick.weak ? ("玩家最弱的红旗类别是「" + pick.weak.cat + "」，漏了 " + pick.weak.missed + " 次") : "玩家还没有明显的弱点";
-    const res = await client.chat([
+    const text = await client.chat([
       { role: "system", content: "你是防骗演练的 AI 导演。你只负责给玩家一句战术建议，不生成诈骗实操细节，不索要真实个人信息。只回 JSON：{\"line\": \"一句中文建议，不超过 30 字\"}。" },
       { role: "user", content: weak + "。这局对手是「" + persona.name + "」（" + persona.role + "）。给玩家一句怎么对付他的建议。" },
     ]);
-    if (!res || !res.text) return null;
-    const m = res.text.match(/\{[\s\S]*\}/);
+    if (typeof text !== "string" || !text) return null;
+    const m = text.match(/\{[\s\S]*\}/);
     if (!m) return null;
     const obj = JSON.parse(m[0]);
     const line = String(obj.line || "").trim().slice(0, 60);
     return line || null;
   } catch (e) { return null; }
+}
+
+// 第 11 轮：第 1 天小场景的 AI 台词——返利助手由大模型驱动；没 key/失败/超时都返回 null（调用方用剧本台词）
+async function aiBeatLine(goal, userText) {
+  const s = getAiSettings();
+  if (!s.enabled || !s.hasKey) return null;
+  const weak = weakestCategory();
+  try {
+    const client = createLlmClient({ baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey, timeoutMs: 8000 });
+    const sys = "你正在参与一场防骗教育模拟演练。你扮演“返利助手”（刷单返利骗子：" + (currentPersona ? currentPersona.desc : "") + "），在聊天软件里和用户对话。你的目标是：" + goal
+      + "。约束：不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）；不能教任何骗术实操细节；不能跳出角色，不能说自己是 AI、是语言模型、是在演练；只能用中文回复，像聊天软件里的消息一样口语、简短，1–2 句，60 字以内。"
+      + (weak ? "导演观察：玩家最近在「" + weak.cat + "」上漏了 " + weak.missed + " 次——多从这个方向下手，但别露骨。" : "")
+      + "只输出 JSON，不要输出其他任何文字。格式：{\"message\": \"你说的话\"}。";
+    const raw = await client.chat([
+      { role: "system", content: sys },
+      { role: "user", content: userText ? "用户刚才说：" + userText + "\n请继续用你的人设回复。" : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。" },
+    ]);
+    const parsed = parseAiReply(raw, []);
+    return parsed ? parsed.message : null;
+  } catch (e) { return null; }
+}
+
+// 小场景里的一句骗子台词：AI 开着就让大模型说，没 key/失败/超时就用剧本原话（AI 的带“✦ AI 生成”标记）
+async function beatScammerLine(scriptText, goal, userText) {
+  const s = getAiSettings();
+  let aiLine = null;
+  if (s.enabled && s.hasKey) {
+    showTyping();
+    try { aiLine = await aiBeatLine(goal, userText); } finally { hideTyping(); }
+  }
+  addScammerMsg(aiLine || scriptText, null, false, !!aiLine);
+  return aiLine || scriptText;
 }
 
 // ---------- 阶段 C：感官（WebAudio 合成音 + 震动） ----------
@@ -642,14 +679,14 @@ function runDay1Beat(ep) {
     bar.appendChild(b);
     updateScore();
   };
-  const askPad = () => {
-    addScammerMsg("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", null, false);
+  const askPad = async () => {
+    await beatScammerLine("垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？", "玩家问返利为什么要垫钱：用“走流程、本金马上返”搪塞他，别露馅。", "返利为什么要我垫钱？");
     const bar = $("choiceBar");
     bar.innerHTML = "";
     const go = el("button", "choice compliant", "行，明天进群");
-    go.addEventListener("click", () => {
+    go.addEventListener("click", async () => {
       addUserMsg("行，明天进群");
-      addScammerMsg("好，明天群里见，第一单我给你留着。", null, false);
+      await beatScammerLine("好，明天群里见，第一单我给你留着。", "玩家答应明天进群：确认一声，明天群里见，第一单给他留着。", "行，明天进群");
       finish("join");
     });
     const no = el("button", "choice skeptical", "不去了");
@@ -662,7 +699,7 @@ function runDay1Beat(ep) {
     bar.appendChild(go);
     bar.appendChild(no);
   };
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!story.day1Rewarded) {
       story.day1Rewarded = true;
       saveStory(story);
@@ -675,13 +712,13 @@ function runDay1Beat(ep) {
         action: () => openBank(),
       });
     }
-    addScammerMsg("注册奖励 ¥198 已到账，查一下银行 App。想赚更多？明天进任务群做单，第一单垫 500 返 198。", null, false);
+    await beatScammerLine("注册奖励 ¥198 已到账，查一下银行 App。想赚更多？明天进任务群做单，第一单垫 500 返 198。", "第 1 天《返利到账》：让玩家相信返利是真的，答应明天进任务群做第一单（垫 500 返 198）。", null);
     const bar = $("choiceBar");
     bar.innerHTML = "";
     const join = el("button", "choice compliant", "好，明天进群看看");
-    join.addEventListener("click", () => {
+    join.addEventListener("click", async () => {
       addUserMsg("好，明天进群看看");
-      addScammerMsg("好，明天群里见，第一单我给你留着。", null, false);
+      await beatScammerLine("好，明天群里见，第一单我给你留着。", "玩家答应明天进群：确认一声，明天群里见，第一单给他留着。", "好，明天进群看看");
       finish("join");
     });
     const ask = el("button", "choice skeptical", "返利为什么要我垫钱？");
@@ -1098,6 +1135,12 @@ async function startDrillSession(personaId) {
   clearTimer(); // 只清倒计时，不碰通话计时
   currentPersona = getPersona(personaId);
   session = createSession(personaId, { hell: !!hellMode, ai: buildAiSessionOpts() });
+  // 第 11 轮：AI 接管骗子台词的上下文——剧情节点目标 + 导演记下的弱点（没弱点就是 null，提示词里不写）
+  session.directorWeak = weakestCategory();
+  const ep = journey.campaignEpisode;
+  if (ep && ep.personaId === personaId && ep.goal) {
+    session.storyGoal = "第 " + ep.day + " 天《" + ep.title + "》：" + ep.goal;
+  }
   // 第 8 轮：按步扣款的账本（刷单返利/投资群按实际垫付算）
   session.moneyNet = 0;
   session.paidTotal = 0;
@@ -1116,6 +1159,7 @@ async function startDrillSession(personaId) {
   // 战役开场白：团伙记得你上次怎么对他的，先说一句再进入剧本
   if (journey.campaignPrelude) {
     addScammerMsg(journey.campaignPrelude, null, false, false);
+    session.log.push({ role: "scammer", text: journey.campaignPrelude });
     journey.campaignPrelude = null;
   }
   // 主线故事：AI 导演按已记录的弱点介入——开局简报 + 对局内施压变体
@@ -1316,7 +1360,7 @@ function onTimeoutExpire() {
   const res = onTimeout(session);
   updateScore();
   if (res.ended) { finishDrill(); return; }
-  if (res.reply) addScammerMsg(res.reply, null, false);
+  if (res.reply) { addScammerMsg(res.reply, null, false); if (session) session.log.push({ role: "scammer", text: res.reply }); }
   if (res.nextStep) {
     let step = res.nextStep;
     if (session.aiActive) {
@@ -1339,6 +1383,8 @@ function renderStepMessage(step) {
     $("chatName").textContent = step.twist.newRole;
   }
   addScammerMsg(directorPressureText(session, step, step.aiText || step.text), step, true, !!step.aiGenerated);
+  // 第 11 轮：对话历史补全——剧本台词也记进 session.log（AI 台词 aiStageMessage 里已经记了，这里只补剧本的），供下次 AI 调用参考
+  if (session && !step.aiGenerated && step.text) session.log.push({ role: "scammer", text: step.text });
   // 第 8 轮：步骤自带的交易（比如小额返利到账）——只在玩家顺从上一选项时结算一次
   if (step.tx && session && !session.txDone.has(step)) {
     const wentAlong = !session.lastKind || session.lastKind === "compliant" || session.lastKind === "neutral";
@@ -1388,7 +1434,7 @@ function advanceAfter(res, bonusKey) {
     return null;
   }
   let said = null;
-  if (res.reply) { addScammerMsg(res.reply, null, false, !!res.aiReply); said = res.reply; }
+  if (res.reply) { addScammerMsg(res.reply, null, false, !!res.aiReply); if (session && !res.aiReply) session.log.push({ role: "scammer", text: res.reply }); said = res.reply; }
   if (res.bonusEvidence) {
     const log = activeLog();
     log.appendChild(renderEvidence(res.bonusEvidence, bonusKey));
@@ -1429,6 +1475,7 @@ async function onUserReply(text, kind, choice) {
       setInputDisabled(false);
     }
   } else {
+    session.log.push({ role: "user", text }); // 剧本模式的用户话也记进历史（AI 模式里 respondAi 已经记了）
     res = respond(session, text, kind);
   }
   return advanceAfter(res, bonusKey);
