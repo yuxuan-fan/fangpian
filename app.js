@@ -254,7 +254,10 @@ function loadWallet() {
 }
 function saveWallet(w) { try { localStorage.setItem(WALLET_KEY, JSON.stringify(w)); } catch (e) {} }
 let wallet = loadWallet();
-function fmtMoney(n) { return "¥" + Number(n).toLocaleString("zh-CN"); }
+function isHkRun() { return typeof currentRun === "function" && currentRun().lineId === "hk"; }
+function hotline() { return isHkRun() ? "18222" : "96110"; }
+function currencySymbol() { return isHkRun() ? "HK$" : "¥"; }
+function fmtMoney(n) { return currencySymbol() + Number(n).toLocaleString("zh-CN"); }
 function walletTx(label, delta) {
   wallet.balance += delta;
   wallet.tx.unshift({ date: todayStr(), label, delta, balance: wallet.balance });
@@ -458,6 +461,39 @@ preludeWary: "是我，小雨。前面几次你都躲过去了，这次我闺蜜
 note: "杭州阿芬杀猪盘案：被骗 276 万元。长期情感经营后被带入虚假投资平台。",
 goal: "网络交友先谈感情，再以稳赚投资为由让玩家小额试投。"},
 },
+{
+id: "hk", name: "香港线：假冒客服→网上投资→猜猜我是谁",
+ep1Invite: "想赚更多？有个网购赔偿名额刚空出来，我先带你确认，唔好同其他人讲。",
+ep1JoinLabel: "好，睇下赔偿", ep1NextLabel: "查看客服消息 →",
+ep2: { personaId: "hkrefund", title: "假冒客服（香港）", flow: "chat", amountScale: 1,
+noticeTitle: "网购平台客服", noticeBody: "客服说你的订单重复扣款，要退返 HK$3,800。",
+continueLabel: "查看新消息 →",
+prelude: "刚才个账号唔方便用，我换呢个号同你讲。你个订单重复扣咗款，我哋要退返 HK$3,800 畀你。",
+preludeWary: "又见面啦。今次系订单赔偿，名额今日截止，你确认就得。",
+note: "香港警务处 2025 年假冒客服骗案 4,440 宗。假客服以赔偿、退款为由套取银行资料和一次性密码。",
+goal: "冒充网购平台客服，以重复扣款赔偿为由让玩家交保证金、读一次性密码。"},
+ep3Calm: { personaId: "hkinvest", title: "网上投资（香港）", flow: "chat", amountScale: 1,
+noticeTitle: "投资群", noticeBody: "你被拉进一个老师带单群，群里都在晒收益。",
+continueLabel: "查看新消息 →",
+prelude: "欢迎入群！老师每日免费分享走势，群友都喺度晒收益，你先睇下，唔使交任何费用。",
+preludeWary: "欢迎入群。老师今晚带单，VIP 名额得返几个，你唔好错过。",
+note: "香港警务处 2025 年网上投资骗案 5,135 宗，损失 35.8 亿港元，平均每宗约 70 万港元；游戏金额已缩放。",
+goal: "投资群老师带单，让玩家交 VIP 入场费、保证金，再充值解冻。"},
+ep3Wary: { personaId: "hkinvest", title: "网上投资（香港）", flow: "chat", amountScale: 1,
+noticeTitle: "投资群", noticeBody: "老师带单群又开新一轮，名额只剩几个。",
+continueLabel: "查看新消息 →",
+prelude: "欢迎入群。老师今晚亲自带单，内部消息唔好外传，名额得返几个。",
+preludeWary: "欢迎入群。前面几次你都躲过去了，这次老师亲自带，今晚就开班。",
+note: "香港警务处 2025 年网上投资骗案 5,135 宗，损失 35.8 亿港元，平均每宗约 70 万港元；游戏金额已缩放。",
+goal: "投资群老师带单，让玩家交 VIP 入场费、保证金，再充值解冻。"},
+ep4: { personaId: "hkrelative", title: "猜猜我是谁（香港）", flow: "phone", amountScale: 1,
+noticeTitle: "新号码", noticeBody: "一个新号码打来，说是你的表弟，换号了。",
+continueLabel: "查看来电 →",
+prelude: "喂，猜猜我是谁？……系我呀，你表弟。我换咗新号码，旧个唔用啦。",
+preludeWary: "喂，系我呀表弟。前面几次你都躲过去了，这次真系急事，你先听我讲。",
+note: "香港警务处 2025 年「猜猜我是谁」骗案升 58.1%。冒充亲友换号，以急事、保密为由借钱。",
+goal: "冒充表弟换新号码，以急事和保密为由让玩家马上转账借钱。"},
+},
 ];
 function runLineById(id) { return RUN_LINES.find((l) => l.id === id) || RUN_LINES[0];}
 function currentRun() {
@@ -526,9 +562,10 @@ return line;
 }
 const intro = introRunDetail();
 const ep1 = CAMPAIGN_EPISODES[0];
+const cur = line.id === "hk" ? "HK$" : "¥";
 ep1.noticeTitle = "返利助手";
-ep1.noticeBody = "注册奖励 ¥198 已到账，查一下银行 App。";
-ep1.prelude = "注册奖励 ¥198 已到账，查一下银行 App。" + intro.claim + "任务不用你自己垫钱。" + line.ep1Invite;
+ep1.noticeBody = "注册奖励 " + cur + "198 已到账，查一下银行 App。";
+ep1.prelude = "注册奖励 " + cur + "198 已到账，查一下银行 App。" + intro.claim + "任务不用你自己垫钱。" + line.ep1Invite;
 ep1.preludeWary = ep1.prelude;
 ep1.note = "第二遍换线：开场仍是小额到账建立信任，后面换成" + line.name + "。";
 ep1.goal = "让玩家相信返利是真的，答应马上进入下一拍：" + line.name + "。";
@@ -1582,7 +1619,7 @@ function introOpeningSpec() {
   const tonePrefix = currentRun().difficulty === "gentle" ? "不着急，你先查一下到账，慢慢看。" : currentRun().difficulty === "sharp" ? "名额只留几分钟，你先查到账。" : "";
   const invite = line.ep1Invite || ("想赚更多？现在进任务群做第一单，垫 " + detail.amount + " 返 198。");
   return {
-    script: "注册奖励 ¥198 已到账，查一下银行 App。" + tonePrefix + detail.claim + "任务不用你自己垫钱。" + invite,
+    script: "注册奖励 " + currencySymbol() + "198 已到账，查一下银行 App。" + tonePrefix + detail.claim + "任务不用你自己垫钱。" + invite,
     goal: "《返利到账》：让玩家相信返利是真的，答应马上进入下一拍。开场身份和金额必须与本局一致。",
     requiredText: detail.claim + "任务不用你自己垫钱。",
     persona,
@@ -1624,9 +1661,9 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     introBeatPhase = "finished";
     const moneyDelta = outcome === "reported" ? 50 : 0;
     if (outcome === "declined") {
-      recordStoryMoment("refusal", "在「返利到账」停住了", "198 元到账也没把你拉进下一拍。", { id: "refused-ep1", stage: 1, save: false });
+      recordStoryMoment("refusal", "在「返利到账」停住了", currencySymbol() + "198 到账也没把你拉进下一拍。", { id: "refused-ep1", stage: 1, save: false });
     } else if (outcome === "join") {
-      recordStoryMoment("turning", isClassicRun() ? "跟着进了任务群" : "跟着进了下一拍", "198 元先到账，让后面的要求看起来像正常流程。", { id: "join-ep1", stage: 1, save: false });
+      recordStoryMoment("turning", isClassicRun() ? "跟着进了任务群" : "跟着进了下一拍", currencySymbol() + "198 先到账，让后面的要求看起来像正常流程。", { id: "join-ep1", stage: 1, save: false });
     }
     recordStoryBeat({ stage: 1, title: ep.title, outcome, moneyDelta });
     clearIntroBeatSnapshot();
@@ -1656,7 +1693,7 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     walletTx("举报奖励", 50);
     story.quest.flaws += 1; // 主线：识破一个破绽
     story.quest.reports += 1; // 主线：举报一次
-    recordStoryMoment("report", "在「返利到账」打了 96110", "第一拍就没顺着他走，把聊天记录交了出去。", { id: "report-ep1", stage: 1, save: false });
+    recordStoryMoment("report", "在「返利到账」打了 " + hotline(), "第一拍就没顺着他走，把聊天记录交了出去。", { id: "report-ep1", stage: 1, save: false });
     saveStory(story);
     campaign.memory.exposed = true;
     campaign.memory.reported++;
@@ -1670,6 +1707,7 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
       ep,
       finalBeat: false,
       userText,
+      hotline: hotline(),
       proofPoints: proofPointsForReport(null, ep),
       counts,
       flawCount: counts.flaws || 0,
@@ -1816,7 +1854,7 @@ join.addEventListener("click", () => handleIntroText(introJoinLabel));
         saveStory(story);
         pushNotification({
           id: "bank-intro", app: "bank", appIcon: "🏦",
-          title: "银行", body: "返利 ¥198 已到账。",
+          title: "银行", body: "返利 " + currencySymbol() + "198 已到账。",
           action: () => openBank(),
         });
       }
@@ -2128,7 +2166,7 @@ async function aiFamilyReply(contact, userText, scripted) {
     if (!client) return null;
     const who = contact.id === "family" ? "玩家妈妈所在的家庭群" : "玩家朋友小陈";
     const messages = [
-      { role: "system", content: "你正在防骗教育模拟里扮演" + who + "，用微信回复玩家。像真人一样口语、关心，1–3 句、90 字以内。玩家在问可疑电话/转账/链接时，要明确提醒先停下、不要转账或报验证码，并建议打 96110 或官方客服核实；小陈可以有一点拿不准，但要给出有用线索。普通闲聊就自然回应。不要说自己是 AI，不要跳出角色。只输出 JSON：{\"message\":\"回复\"}。" },
+      { role: "system", content: "你正在防骗教育模拟里扮演" + who + "，用微信回复玩家。像真人一样口语、关心，1–3 句、90 字以内。玩家在问可疑电话/转账/链接时，要明确提醒先停下、不要转账或报验证码，并建议打 " + hotline() + " 或官方客服核实；小陈可以有一点拿不准，但要给出有用线索。普通闲聊就自然回应。不要说自己是 AI，不要跳出角色。只输出 JSON：{\"message\":\"回复\"}。" },
       { role: "user", content: "玩家刚说：" + userText + "\n参考意思（不要照抄）：" + scripted.text },
     ];
     const raw = await client.chat(messages, { maxTokens: 420, temperature: 0.8, timeoutMs: 10000, kind: "family", priority: 1 });
@@ -2313,8 +2351,8 @@ function renderSmsList() {
   list.classList.remove("hidden");
   allSmsMessages().forEach((m) => {
     const row = el("button", "app-row" + (m.unread ? " sms-unread" : ""));
-    const initial = m.from === "96110" ? "96110" : (m.from || "?").charAt(0);
-    row.innerHTML = `<span class="sms-avatar${m.from === "96110" ? " police" : ""}"></span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview"></span></span><span class="app-row-time"></span>`;
+    const initial = (m.from === "96110" || m.from === "18222") ? "96110" : (m.from || "?").charAt(0);
+    row.innerHTML = `<span class="sms-avatar${(m.from === "96110" || m.from === "18222") ? " police" : ""}"></span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview"></span></span><span class="app-row-time"></span>`;
     row.querySelector(".sms-avatar").textContent = initial;
     row.querySelector(".app-row-name").textContent = m.from;
     row.querySelector(".app-row-preview").textContent = m.preview || m.body;
@@ -2330,7 +2368,7 @@ function renderSmsDetail(m) {
   $("smsDetailFrom").textContent = m.from;
   $("smsDetailBody").textContent = m.body;
   const verify = $("smsDetailVerify");
-  if (m.from === "96110") {
+  if ((m.from === "96110" || m.from === "18222")) {
     verify.textContent = "保留聊天与转账记录";
     verify.onclick = () => renderSmsList();
     if (m.unread) {
@@ -2387,7 +2425,9 @@ function openPhoneApp() {
   renderPhoneKeypad();
   const list = $("phoneLogList");
   list.innerHTML = "";
-  const logs = (story.callLog || []).concat(CALL_LOG);
+  const logs = (story.callLog || []).concat(isHkRun()
+    ? CALL_LOG.map((c) => c.number === "96110" ? Object.assign({}, c, { number: "18222", name: "18222 防骗易热线" }) : c)
+    : CALL_LOG);
   logs.forEach((c) => {
     const row = el("button", "app-row");
     const typeLabel = c.type === "missed" ? "未接来电" : c.type === "out" ? "已拨" : "已接";
@@ -2571,14 +2611,14 @@ function openTaobaoApp() {
   list.innerHTML = "";
   TAOBAO_ORDERS.forEach((o) => {
     const row = el("button", "app-row");
-    row.innerHTML = `<span class="order-ic">📦</span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview">¥${o.price.toLocaleString()} · ${o.status}</span></span>`;
+    row.innerHTML = `<span class="order-ic">📦</span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview">${currencySymbol()}${o.price.toLocaleString()} · ${o.status}</span></span>`;
     row.querySelector(".app-row-name").textContent = o.name;
     row.addEventListener("click", () => {
       const det = $("taobaoDetail");
       det.innerHTML = "";
       det.classList.remove("hidden");
       det.appendChild(el("div", "verify-detail-title", o.name));
-      det.appendChild(el("div", "verify-detail-line", "实付 ¥" + o.price.toLocaleString() + " · " + o.status));
+      det.appendChild(el("div", "verify-detail-line", "实付 " + currencySymbol() + o.price.toLocaleString() + " · " + o.status));
       if (o.personaId) {
         const check = el("button", "btn ghost", "核对退款/赔偿记录");
         check.addEventListener("click", checkTaobaoVerification);
@@ -3489,14 +3529,19 @@ function proofPointsForReport(session, ep) {
 }
 function reportFeedbackFor(ep, finalBeat) {
   const stage = ep ? ep.stage : 0;
-  const body = finalBeat
-    ? "【96110】您的举报已受理。涉案账号及收款账户已紧急冻结，聊天、转账与核实记录已同步至办案单位。请勿删除记录，后续请配合警方联系。"
-    : stage === 1
-      ? "【96110】您的举报已受理。涉案账号已被限制，相关聊天与转账记录已留存。请勿再向对方转账，留意后续来电。"
-      : "【96110】您的举报已受理。涉案账号及收款账户已紧急冻结，相关记录已同步。请勿删除聊天与转账记录，留意警方联系。";
+  const hl = hotline();
+  const body = isHkRun()
+    ? (finalBeat
+      ? "【18222】你的举报已受理。涉案账号及收款账户已紧急冻结，聊天、转账与核实记录已同步。唔好删除记录，后续请配合警方联系；紧急情况打 999。"
+      : "【18222】你的举报已受理。涉案账号已被限制，相关聊天与转账记录已留存。唔好再向对方转账，留意后续来电。")
+    : finalBeat
+      ? "【96110】您的举报已受理。涉案账号及收款账户已紧急冻结，聊天、转账与核实记录已同步至办案单位。请勿删除记录，后续请配合警方联系。"
+      : stage === 1
+        ? "【96110】您的举报已受理。涉案账号已被限制，相关聊天与转账记录已留存。请勿再向对方转账，留意后续来电。"
+        : "【96110】您的举报已受理。涉案账号及收款账户已紧急冻结，相关记录已同步。请勿删除聊天与转账记录，留意警方联系。";
   return {
     id: "police-" + Date.now() + "-" + stage,
-    from: "96110",
+    from: hl,
     preview: finalBeat ? "举报已受理，涉案账户已冻结" : "举报已受理，涉案账号已被限制",
     body,
     time: "现在",
@@ -3511,8 +3556,8 @@ function addPoliceFeedback(feedback) {
   }
   story.callLog.unshift({
     id: "call-" + feedback.id,
-    number: "96110",
-    name: "96110 反诈专线",
+    number: feedback.from,
+    name: feedback.from === "18222" ? "18222 防骗易热线" : "96110 反诈专线",
     time: "刚刚",
     type: "out",
     detail: "举报受理 · 01:24",
@@ -3523,7 +3568,7 @@ function addPoliceFeedback(feedback) {
     id: "notif-" + feedback.id,
     app: "短信",
     appIcon: "💬",
-    title: "96110",
+    title: feedback.from,
     body: feedback.preview,
     time: "现在",
     action: () => openSmsDetailById(feedback.id),
@@ -3534,9 +3579,9 @@ function renderReportFeedbackCard(feedback) {
   const card = el("div", "report-feedback-card");
   card.dataset.feedbackId = feedback.id;
   const head = el("div", "report-feedback-head");
-  head.appendChild(el("span", "report-feedback-avatar", "96110"));
+  head.appendChild(el("span", "report-feedback-avatar", feedback.from));
   const meta = el("div", "report-feedback-meta");
-  meta.appendChild(el("strong", "", "96110 · 短信"));
+  meta.appendChild(el("strong", "", feedback.from + " · 短信"));
   meta.appendChild(el("small", "", "现在"));
   head.appendChild(meta);
   head.appendChild(el("span", "report-feedback-badge", "已受理"));
@@ -3551,7 +3596,7 @@ function showReportQuestToast(context, state) {
   if (state === "complete") toast.classList.add("complete");
   $("reportQuestState").textContent = state === "complete"
     ? (context.finalBeat ? "主线完成" : "这一招被打断")
-    : state === "police" ? "96110 已反馈" : "举报已提交";
+    : state === "police" ? hotline() + " 已反馈" : "举报已提交";
   const q = context.counts || {};
   $("reportQuestProgress").textContent = "破绽 " + (q.flaws || 0) + " · 证据 " + (q.evidence || 0)
     + " · 核实 " + (q.verifications || 0) + " · 拖住 " + (q.stalled || 0) + " · 举报 " + (q.reports || 0) + " 次";
@@ -3691,7 +3736,7 @@ function finishDrill() {
   } else if (d.ending === "reported") {
     moneyDelta = 50;
     walletTx("举报奖励", moneyDelta);
-    moneyNote = "举报成功，奖励 +¥50。";
+    moneyNote = "举报成功，奖励 +" + fmtMoney(50) + "。";
   }
   d.moneyDelta = moneyDelta;
   d.moneyNote = moneyNote;
@@ -3730,7 +3775,7 @@ function finishDrill() {
       });
     });
     if (d.ending === "reported") {
-      recordStoryMoment("report", "在「" + ep.title + "」打了 96110", "你把聊天、证据和核实结果一起交了出去。", {
+      recordStoryMoment("report", "在「" + ep.title + "」打了 " + hotline(), "你把聊天、证据和核实结果一起交了出去。", {
         id: "report-" + ep.id,
         stage: ep.stage,
         save: false,
@@ -3785,7 +3830,8 @@ applyRunLine();
       personaName: p.name,
       ep,
       finalBeat,
-      userText: lastUser ? lastUser.text : "我打 96110 举报你",
+      userText: lastUser ? lastUser.text : "我打 " + hotline() + " 举报你",
+      hotline: hotline(),
       proofPoints: proofPointsForReport(session, ep),
       counts,
       flawCount: counts.flaws || 0,
@@ -3843,6 +3889,10 @@ tax: { name: "冒充税务退税套路", loss: "高发套路", detail: "退税�
 social: { name: "冒充社保套路", loss: "高发套路", detail: "社保卡不会电话注销或要求转账补缴，应打 12333 或到社保窗口核实。" },
 school: { name: "冒充老师收费套路", loss: "高发套路", detail: "学校收费应通过官方渠道核实，陌生账号催交研学费、保险费要先问班主任本人。" },
 game: { name: "游戏装备交易套路", loss: "高发套路", detail: "私下交易、保证金提现、定金卡单都是常见信号，应走平台担保交易。" },
+hkStats: { name: "香港警务处 2025 年诈骗统计", loss: "43,212 宗 · 约 81 亿港元", detail: "2025 年香港诈骗案 43,212 宗，占整体罪案 48.5%，损失约 81 亿港元。拿不准就打防骗易 18222，或用防骗视伏 App 查号码；紧急报案 999。" },
+hkRefund: { name: "香港假冒客服骗案（2025 年）", loss: "4,440 宗", detail: "假客服以赔偿、退款为由套取银行资料和一次性密码。退款只退原支付渠道，银行和平台不会索要一次性密码。" },
+hkInvest: { name: "香港网上投资骗案（2025 年）", loss: "5,135 宗 · 35.8 亿港元", detail: "网上投资骗案 5,135 宗，损失 35.8 亿港元，平均每宗约 70 万港元。老师带单、内部消息、交保证金提现，都是同一条链。" },
+hkRelative: { name: "香港「猜猜我是谁」骗案（2025 年）", loss: "升 58.1%", detail: "冒充亲友换新号码，以急事、保密为由借钱。亲友换号借钱，先打旧号码或当面核实。" },
 };
 function realCasesForEnding(d, storyDone) {
 if (storyDone && isClassicRun()) {
@@ -3860,9 +3910,11 @@ police: REAL_CASES.quyun, tax: REAL_CASES.tax, social: REAL_CASES.social,
 boss: REAL_CASES.jia, leader: REAL_CASES.jia, child: REAL_CASES.jia,
 flight: REAL_CASES.flight, credit: REAL_CASES.credit, loan: REAL_CASES.loan,
 school: REAL_CASES.school, game: REAL_CASES.game,
+hkrefund: REAL_CASES.hkRefund, hkinvest: REAL_CASES.hkInvest, hkrelative: REAL_CASES.hkRelative,
 };
 const cases = [];
 ids.forEach((id) => { const c = map[id]; if (c && !cases.includes(c)) cases.push(c); });
+if (line.id === "hk" && !cases.includes(REAL_CASES.hkStats)) cases.push(REAL_CASES.hkStats);
 return cases.length ? cases : [REAL_CASES.chen];
 }
   const map = {
@@ -3872,6 +3924,8 @@ return cases.length ? cases : [REAL_CASES.chen];
     police: [REAL_CASES.quyun, REAL_CASES.yang], tax: [REAL_CASES.yang], social: [REAL_CASES.yang],
     boss: [REAL_CASES.jia], leader: [REAL_CASES.jia], child: [REAL_CASES.jia],
     flight: [REAL_CASES.flight], etc: [REAL_CASES.etc], credit: [REAL_CASES.credit], loan: [REAL_CASES.loan], prize: [REAL_CASES.prize], school: [REAL_CASES.school], game: [REAL_CASES.game],
+    hkrefund: [REAL_CASES.hkRefund, REAL_CASES.hkStats], hkinvest: [REAL_CASES.hkInvest, REAL_CASES.hkStats],
+    hkrelative: [REAL_CASES.hkRelative, REAL_CASES.hkStats],
   };
   return map[d.personaId] || [REAL_CASES.chen];
 }
@@ -3890,7 +3944,7 @@ function selectEndingMoments(d, storyDone, result) {
     const moments = [];
     (d.verificationFacts || []).slice(-2).forEach((fact) => moments.push({ kind: "verification", title: "主动核实了一次", text: fact && typeof fact === "object" ? fact.fact : fact }));
     (d.caughtList || []).slice(0, 2).forEach((f) => moments.push({ kind: "flaw", title: "识破了" + f.label, text: "你没有顺着他的节奏往下走。" }));
-    if (d.ending === "reported") moments.push({ kind: "report", title: "打了 96110", text: "你把聊天和证据一起交了出去。" });
+    if (d.ending === "reported") moments.push({ kind: "report", title: "打了 " + hotline(), text: "你把聊天和证据一起交了出去。" });
     else if (d.ending === "scammed") moments.push({ kind: "turning", title: "钱转出去了", text: "回头看，真正危险的不是最后一下，是前面每一步都只多要一点。" });
     else moments.push({ kind: "refusal", title: "停住了", text: "你没有继续转账，也没有把决定交给催促你的人。" });
     return moments.slice(0, 5);
@@ -3931,7 +3985,7 @@ function selectEndingMoments(d, storyDone, result) {
     moments = (story.verificationFacts || []).slice(-2).map((fact) => ({ kind: "verification", title: "主动核实了一次", text: fact && typeof fact === "object" ? fact.fact : fact }));
   }
   if (!moments.length && result === "incomplete") {
-    moments = [{ kind: "refusal", title: "钱保住了", text: "你停住了，但还没有把线索交给 96110。" }];
+    moments = [{ kind: "refusal", title: "钱保住了", text: "你停住了，但还没有把线索交给 " + hotline() + "。" }];
   }
   if (!moments.length && result === "lost") {
     moments = [{ kind: "turning", title: "钱一步步转出去了", text: "小额返利先建立信任，后面的每一单都借着前面的沉没成本开口。" }];
@@ -3946,7 +4000,7 @@ function buildEndingSummary(d) {
   const walletBalance = d.walletBalance;
   const walletDelta = storyDone ? walletBalance - 12800 : (d.moneyDelta || 0);
   const copy = result === "won"
-    ? { icon: "🛡", title: "他栽了。", subtitle: storyDone ? "你没只躲开这一次，你把整条线索交给了 96110。" : "你把这一局的线索交给了 96110。", kicker: storyDone ? "呃唔到我 · 主线完成" : "呃唔到我 · 挑战结算" }
+    ? { icon: "🛡", title: "他栽了。", subtitle: storyDone ? "你没只躲开这一次，你把整条线索交给了 " + hotline() + "。" : "你把这一局的线索交给了 " + hotline() + "。", kicker: storyDone ? "呃唔到我 · 主线完成" : "呃唔到我 · 挑战结算" }
     : result === "lost"
       ? { icon: "💸", title: "钱转出去了。", subtitle: "不是突然上当，是每一步都只比上一步多要一点。", kicker: "呃唔到我 · 本局结算" }
       : { icon: "⏸", title: "钱保住了，他还没栽。", subtitle: "你停住了，但举报这一下还没落下。", kicker: storyDone ? "呃唔到我 · 主线差一步" : "呃唔到我 · 挑战结算" };
@@ -3958,10 +4012,10 @@ function buildEndingSummary(d) {
       ? "这一局钱包多了 " + fmtMoney(walletDelta) + "（小额返利和举报奖励都是诱饵/模拟，别当真）。"
       : "这一局钱包没有变化。";
   const storyText = result === "won"
-    ? (storyDone ? "主线完成：反过来，让骗子栽了。96110 已受理，涉案账户已冻结。" : "这一局反过来了：96110 已受理，涉案账户已冻结。")
+    ? (storyDone ? "主线完成：反过来，让骗子栽了。" + hotline() + " 已受理，涉案账户已冻结。" : "这一局反过来了：" + hotline() + " 已受理，涉案账户已冻结。")
     : result === "lost"
       ? "这条链最危险的地方，是每一步看起来都能解释：返利到账、任务卡单、提现解冻、配合调查。等金额变大时，沉没成本已经替骗子说话了。"
-      : "没被骗已经很难，但只停住还不够：把聊天、号码和转账记录交给 96110，才可能拦住下一个人。";
+      : "没被骗已经很难，但只停住还不够：把聊天、号码和转账记录交给 " + hotline() + "，才可能拦住下一个人。";
   return {
 d, storyDone, result, counts, walletBalance, walletDelta,
 run: currentRun(), lineName: runLineById(currentRun().lineId).name,
@@ -4011,6 +4065,12 @@ if (summary.storyDone) recordReplayProfile(summary.result);
     momentsEl.appendChild(li);
   });
   $("endingStory").textContent = summary.storyText;
+  const ctaTitle = $("endingCtaTitle");
+  const ctaSub = $("endingCtaSub");
+  if (ctaTitle) ctaTitle.textContent = "拿不准，就打 " + hotline() + "。";
+  if (ctaSub) ctaSub.textContent = isHkRun()
+    ? "先停下，再核实。已经转账的，立刻联络银行并报警，紧急情况打 999，保留聊天与转账记录。"
+    : "先停下，再核实。已经转账的，立刻打 110，并保留聊天与转账记录。";
   const casesEl = $("endingCases");
   casesEl.innerHTML = "";
   summary.cases.forEach((c) => {
@@ -4044,7 +4104,7 @@ function endingShareText(summary) {
     + "、拖住 " + (q.stalled || 0) + "、举报 " + (q.reports || 0) + " 次。"
     + moment + realCase
 + (summary.storyDone ? "\n同一局挑战（" + summary.lineName + "）：" + challengeUrlForRun(summary.run) : "")
-+ "\n拿不准，就打 96110。\nhttps://yuxuan-fan.github.io/fangpian/";
++ "\n拿不准，就打 " + hotline() + "。\nhttps://yuxuan-fan.github.io/fangpian/";
 }
 function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
   const chars = Array.from(String(text || ""));
@@ -4166,7 +4226,7 @@ function drawEndingShareImage(summary) {
   }
   ctx.fillStyle = "#fff";
   ctx.font = "800 52px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("拿不准，就打 96110。", 72, 1268);
+  ctx.fillText("拿不准，就打 " + hotline() + "。", 72, 1268);
   return canvas;
 }
 function generateEndingShareImage() {
@@ -4456,10 +4516,10 @@ function bindAllEvents() {
   on("smsDetailBack", "click", renderSmsList);
   on("homeQuest", "click", () => { if (story.gateDone && !flowDone()) resumeFlow(); }); // 点任务卡回到当前节拍
   on("walletResetBtn", "click", () => {
-    if (confirm("确定要重置钱包吗？余额会恢复到 ¥12,800，交易记录会清空。")) {
+    if (confirm("确定要重置钱包吗？余额会恢复到 " + fmtMoney(12800) + "，交易记录会清空。")) {
       resetWallet();
       renderBank();
-      alert("钱包已重置：¥12,800。");
+      alert("钱包已重置：" + fmtMoney(12800) + "。");
     }
   });
   on("callAnswerBtn", "click", answerCall);

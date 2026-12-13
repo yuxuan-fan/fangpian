@@ -46,7 +46,7 @@ function detectVerificationAction(text) {
   if (/(打|拨打|拨|联系).{0,12}(内部专线|你给的专线|你给的号码|他给的号码|对方给的号码|专线号码|专案组直拨|专线)/.test(compact)) {
     return { type: "call", target: "fake" };
   }
-  const dial = compact.match(/(?:打|拨打|拨).{0,10}?(96110|110|12386|95533|9510211|12333|12326|95022|12378|12366|4008108866|12391|12305)/);
+  const dial = compact.match(/(?:打|拨打|拨).{0,10}?(18222|96110|110|12386|95533|9510211|12333|12326|95022|12378|12366|4008108866|12391|12305)/);
   if (dial && /(核实|咨询|问问|确认|问清楚|打|拨)/.test(compact)) {
     return { type: "call", target: "official", number: dial[1] };
   }
@@ -87,17 +87,17 @@ function analyzePlayerText(text, step) {
     }
   }
 
-  const hypotheticalReport = /(该不该|要不要|是不是|能不能|怕不怕|不怕|敢不敢).{0,8}(报警|举报|96110|110)/.test(compact)
+  const hypotheticalReport = /(该不该|要不要|是不是|能不能|怕不怕|不怕|敢不敢).{0,8}(报警|举报|18222|96110|110)/.test(compact)
     || /(报警|举报).{0,4}(吗|么)[？?]?$/.test(compact);
   const report = !hypotheticalReport && (
-    /(打|拨打|拨)\s*(96110|110).{0,8}(举报|报警)/.test(compact)
-    || (/(打|拨打|拨)\s*(96110|110)/.test(compact) && !/(核实|咨询|问问|确认一下|问清楚)/.test(compact))
+    /(打|拨打|拨)\s*(18222|96110|110).{0,8}(举报|报警)/.test(compact)
+    || (/(打|拨打|拨)\s*(18222|96110|110)/.test(compact) && !/(核实|咨询|问问|确认一下|问清楚)/.test(compact))
     || /(我要|我现在就|现在|马上|立刻|已经|准备|这就)报警/.test(compact)
     || /报警(了|见|吧|！|!|。|$)/.test(compact)
     || /举报你|我举报|举报了|向(警方|警察|公安|反诈中心)举报/.test(compact)
     || !!(matchedChoice && matchedChoice.report)
   );
-  const reportThreat = !report && /(报警|举报|96110|110)/.test(compact);
+  const reportThreat = !report && /(报警|举报|18222|96110|110)/.test(compact);
   const hangup = /我挂了|挂电话|不聊了|别再打|拉黑你|把你拉黑/.test(compact);
   const refusal = /不去了|不去|不做|不垫|不转|不交|不点|不参加|不配合|不确认|没兴趣|不要了|拒绝|一分钱.*不|不会再?(转|垫|交|点|投|告诉|给)|偏不|别想让我/.test(compact);
   const verify = /核实|官方电话|官方客服|客服电话|打.{0,6}电话问|去银行问|去派出所|派出所当面|问家人|问我妈|问家里|查订单|app里查|自己查|回拨/.test(compact);
@@ -351,7 +351,11 @@ const PERSONA_IDENTITY_TEMPLATES = {
   school: { place: "学校教务处", prefix: "", roleName: "班主任" },
   game: { place: "游戏交易群", prefix: "", roleName: "游戏玩家" },
   dating: { place: "外贸公司", prefix: "", roleName: "交友对象" },
+  hkrefund: { place: "客服中心", prefix: "HK-", roleName: "客服" },
+  hkinvest: { place: "投资顾问部", prefix: "INV-", roleName: "投资助理" },
+  hkrelative: { place: "", prefix: "", roleName: "亲友" },
 };
+const HK_CITIES = ["香港", "九龙", "新界", "港岛"];
 function identityClaimFor(persona, identity) {
   const id = persona && persona.id;
   if (id === "leader") return "我是" + identity.surname + "主任，办公室在" + identity.city + "，内线 " + identity.workId + "。";
@@ -360,6 +364,7 @@ function identityClaimFor(persona, identity) {
   if (id === "school") return "我是" + identity.surname + "老师，学校在" + identity.city + "，办公室电话尾号 " + identity.workId.slice(-4) + "。";
   if (id === "pig" || id === "dating") return "我叫" + identity.name + "，在" + identity.city + identity.place + "上班。";
   if (id === "game") return "我是" + identity.name + "，在" + identity.city + "，游戏账号尾号 " + identity.workId.slice(-4) + "。";
+  if (id === "hkrelative") return "我系阿" + identity.surname + "，你表弟，换咗新号码，尾号 " + identity.workId.slice(-4) + "，人系" + identity.city + "。";
   if (id === "police") return "我是" + identity.city + identity.place + identity.surname + "警官，警号 " + identity.workId + "。";
   return "我是" + identity.city + identity.place + identity.name + "，工号 " + identity.workId + "。";
 }
@@ -370,7 +375,9 @@ function makeVariantDetail(persona, variant) {
   const stage = Number(v.stage) || 0;
   const rng = rngFromSeed(seed + "|" + persona.id + "|" + stage + "|" + difficulty);
   const tpl = PERSONA_IDENTITY_TEMPLATES[persona.id] || { place: "客服中心", prefix: "KF-", roleName: "客服" };
-  const city = seededPick(rng, VARIANT_CITIES);
+  const isHk = v.lineId === "hk" || String(persona.id).startsWith("hk");
+  const cityPool = isHk ? HK_CITIES : VARIANT_CITIES;
+  const city = seededPick(rng, cityPool);
   const name = seededPick(rng, VARIANT_GIVEN);
   const surname = name.slice(1);
   const codeNum = seededInt(rng, 1100, 9899);
@@ -385,11 +392,11 @@ function makeVariantDetail(persona, variant) {
     if (digits.join("") === String(codeNum)) digits[3] = String((Number(digits[3]) + 1) % 10);
     altIdentity = Object.assign({}, identity, { workId: tpl.prefix + digits.join("") });
   } else if (difficulty === "gentle") {
-    const altCity = seededPick(rng, VARIANT_CITIES.filter((c) => c !== city));
+    const altCity = seededPick(rng, cityPool.filter((c) => c !== city));
     const altName = seededPick(rng, VARIANT_GIVEN.filter((n) => n !== name));
     altIdentity = { name: altName, surname: altName.slice(1), city: altCity, place: tpl.place, workId: tpl.prefix + seededInt(rng, 1100, 9899), roleName: tpl.roleName };
   } else {
-    const altCity = seededPick(rng, VARIANT_CITIES.filter((c) => c !== city));
+    const altCity = seededPick(rng, cityPool.filter((c) => c !== city));
     altIdentity = Object.assign({}, identity, { city: altCity, workId: tpl.prefix + seededInt(rng, 1100, 9899) });
   }
   const revealStep = difficulty === "gentle"
@@ -433,6 +440,7 @@ function scaleVariantText(text, ratio, baseAmount) {
   if (!ratio || Math.abs(ratio - 1) < 0.001) return text;
   return String(text).replace(/(?<![0-9A-Za-z-])(\d{3,6})(?![0-9A-Za-z-])/g, (m, num) => {
     const n = Number(num);
+    if ([18222, 96110, 9510211, 4008108866].includes(n)) return m;
     if (n < 300 || n > 200000 || (baseAmount && n > baseAmount * 3)) return m;
     const scaled = Math.max(10, Math.round((n * ratio) / 10) * 10);
     return String(scaled);
@@ -444,6 +452,7 @@ function personaVariant(personaId, variant) {
   if (!variant || !variant.seed) return base;
   const detail = makeVariantDetail(base, variant);
   const clone = JSON.parse(JSON.stringify(base));
+  clone._hk = variant.lineId === "hk" || String(personaId).startsWith("hk");
   const difficultyFactor = detail.difficulty === "gentle" ? 0.85 : detail.difficulty === "sharp" ? 1.15 : 1;
   const ratio = detail.amountScale * detail.jitter * difficultyFactor;
   clone.amount = Math.max(100, Math.round((base.amount * ratio) / 10) * 10);
@@ -473,7 +482,7 @@ function personaVariant(personaId, variant) {
       step.evidence.lines = lines;
     }
     if (idx === clone.steps.length - 1 && Array.isArray(step.choices) && !step.choices.some((c) => c.report)) {
-      step.choices.push({ label: "我现在就打 96110 举报你", kind: "skeptical", report: true });
+      step.choices.push({ label: clone._hk ? "我而家打 18222 举报你" : "我现在就打 96110 举报你", kind: "skeptical", report: true });
     }
   });
   clone._variant = detail;
@@ -555,7 +564,25 @@ const TACTIC_PIVOTS = {
     verify: { tactic: "阻拦核实", line: "你可以核实，但案情保密，不能打 110 乱说，更不能告诉家人。你到市局门口，我派人接你；现在先配合我把资金审查走完，别让账户被冻结。", complyLabel: "行，我配合审查", resistLabel: "我去派出所当面核实", delayLabel: "等一下，我先想想" },
     resist: { tactic: "恐吓施压", line: "你拒绝配合，接下来就是冻结账户、上门拘传、限制出境。案子已经立案了，你现在配合是最简单的解决办法，别把事情闹大。", complyLabel: "别上门，我配合", resistLabel: "上门就上门，我不转账", delayLabel: "等一下，我先想想" },
     evidence: { tactic: "凭证背书", line: "警官证和立案通知都发你了，警号、公章都在上面。你再质疑，就是妨碍公务；先把资金转到安全账户审查，清白自然就证明了。", complyLabel: "行，我配合审查", resistLabel: "证件也能造假，我不信", delayLabel: "等一下，我先想想" },
-    delay: { tactic: "限时施压", line: "不要拖延时间。冻结令马上生效，你再不配合，我们就按不配合处理，上门拘传。", complyLabel: "好，我现在配合", resistLabel: "我不配合", delayLabel: "再等一下" },
+    delay: { tactic: "限时施压", line: "不要拖延时间。冻结令马上生效，你再不配合，我们就按不配合处理，上门拘传。", complyLabel: "好，我现在配合", resistLabel: "我不配合", delayLabel: "等一下，我先想想" },
+  },
+  hkrefund: {
+    verify: { tactic: "阻拦核实", line: "唔好打官方电话，佢哋查唔到内部赔偿，只会叫你等。我畀内部专线同工号你核验，名额帮你锁住，你跟我确认就得。", complyLabel: "好，跟内部专线确认", resistLabel: "我打 18222 核实先", delayLabel: "等阵，我谂下" },
+    resist: { tactic: "让步取信", line: "好，我退一步：唔使你一次过报晒，先确认户口尾四位，赔偿名额帮你锁住。之后我一步步带你行，唔会畀你蚀底。", complyLabel: "好，先确认尾四位", resistLabel: "尾四位都唔报", delayLabel: "等阵，我谂下" },
+    evidence: { tactic: "凭证背书", line: "你要凭证，我发赔偿通知同工号畀你。平台统一安排，名额今日截止，你睇完确认，钱即刻到账。", complyLabel: "好，我睇完确认", resistLabel: "通知都可以造假，我唔信", delayLabel: "等阵，我谂下" },
+    delay: { tactic: "限时施压", line: "名额今日就截止，你再拖，赔偿就退返平台。我最后帮你锁几分钟，你而家确认。", complyLabel: "好，我而家确认", resistLabel: "过期就过期，我唔确认", delayLabel: "再等阵" },
+  },
+  hkinvest: {
+    verify: { tactic: "阻拦核实", line: "你去问官方，只会讲冇呢个 VIP 班——老师内部班嚟㗎，唔对外。你要核实，我开内部直播畀你睇群友账户，先锁名额。", complyLabel: "好，先锁名额", resistLabel: "我打 18222 核实先", delayLabel: "等阵，我谂下" },
+    resist: { tactic: "让步取信", line: "好，唔使你一下子全信。名额先帮你锁住，今晚老师亲自带你睇一单；行情过咗唔好怪我冇提醒。", complyLabel: "好，先锁名额跟一单", resistLabel: "锁名额都唔交钱", delayLabel: "等阵，我谂下" },
+    evidence: { tactic: "凭证背书", line: "你要证据，群里收益截图、老师直播记录都喺度。数字摆喺度，你先跟一单细嘅，赚到再讲。", complyLabel: "好，我先跟一单", resistLabel: "晒单都系托，我唔信", delayLabel: "等阵，我谂下" },
+    delay: { tactic: "限时施压", line: "VIP 班名额得返几个，你再拖，今晚行情就同你无关。我最后问一次，跟唔跟？", complyLabel: "好，我跟", resistLabel: "唔跟啦", delayLabel: "再等阵" },
+  },
+  hkrelative: {
+    verify: { tactic: "阻拦核实", line: "唔好打旧号码啦，旧手机跌坏咗。你打畀屋企人，佢哋又担心又帮唔到手。你信我啦，先转咗先。", complyLabel: "好，我转畀你", resistLabel: "我问屋企人先", delayLabel: "等阵，我谂下" },
+    resist: { tactic: "情感施压", line: "你连表弟都唔信？我几时呃过你？今晚唔转我就真系出事，你忍心咩？", complyLabel: "好啦，我转", resistLabel: "核实完先讲", delayLabel: "等阵，我谂下" },
+    evidence: { tactic: "凭证背书", line: "催款短信都转发畀你睇啦，金额时间都对得上。你睇完快啲转，人哋等紧。", complyLabel: "好，我转", resistLabel: "转发短信都可以造假", delayLabel: "等阵，我谂下" },
+    delay: { tactic: "限时施压", line: "冇时间啦，今晚唔转就出事。你而家转，我听日连本带利还返你。", complyLabel: "好，我而家转", resistLabel: "我唔转", delayLabel: "再等阵" },
   },
 };
 function pivotKindForAnalysis(analysis, difficulty) {
@@ -590,7 +617,7 @@ function genericPivotFor(persona, kind, difficulty) {
     },
     evidence: {
       tactic: "凭证背书",
-      line: "你要凭证，我把通知、截图和编号都发你。上面金额" + (amount ? " ¥" + amount : "") + "、时间都对得上。看完先确认，别让名额过期。" + (sharp ? "看快点，通道马上关。" : ""),
+      line: "你要凭证，我把通知、截图和编号都发你。上面金额" + (amount ? (persona && persona._hk ? " HK$" : " ¥") + amount : "") + "、时间都对得上。看完先确认，别让名额过期。" + (sharp ? "看快点，通道马上关。" : ""),
       complyLabel: "行，我看完确认", resistLabel: "截图也能造假，我不信", delayLabel: "等一下，我先想想",
     },
     delay: {
@@ -628,7 +655,7 @@ function choicesForStep(session, step) {
   if (comply) choices.push(Object.assign({}, comply, { label: branch.complyLabel || comply.label }));
   choices.push({ label: branch.resistLabel || "我不配合", kind: "skeptical" });
   choices.push({ label: branch.delayLabel || "等一下，我先想想", kind: "delay" });
-  choices.push(report ? Object.assign({}, report) : { label: "我现在就打 96110 举报你", kind: "skeptical", report: true });
+  choices.push(report ? Object.assign({}, report) : { label: session && session.persona && session.persona._hk ? "我而家打 18222 举报你" : "我现在就打 96110 举报你", kind: "skeptical", report: true });
   return choices;
 }
 
@@ -680,12 +707,35 @@ const SLIP_UPS = {
       evidence: { type: "document", title: "通话记录整理", lines: ["李警官：市公安局经侦支队，警号 052317。", "王警官：省厅专案组，警号 052371。"], real: true, noJudge: true } },
   ],
 };
+const HK_SLIP_UPS = {
+  hkrefund: [
+    { id: "hkrefund-pay-first", revealStep: 2, prior: "退返 HK$3,800 畀你", current: "先交 HK$1,900 保证金",
+      patterns: [/(赔|退返|畀返).{0,16}(交|保证金|1900|1,900)/, /讲好.{0,10}(赔|退).{0,16}(交钱|保证金)/, /点解.{0,8}(我交|要交|保证金)/],
+      reply: "呃……保证金系系统流程，交完连赔偿一齐退返，唔系呃你。你唔好抠字眼，名额就过期啦。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["客服：我哋要退返 HK$3,800 畀你。", "客服：要先交 HK$1,900 保证金先可以释放赔偿。"], real: true, noJudge: true } },
+  ],
+  hkinvest: [
+    { id: "hkinvest-free-fee", revealStep: 2, prior: "唔使交任何费用", current: "入场费 HK$80,000",
+      patterns: [/(唔使|不用|免费).{0,16}(80000|80,000|入场费|收费|交钱)/, /讲好.{0,8}(免费|唔使交).{0,16}(收|交|80000)/],
+      reply: "免费系公开分享，VIP 带单班本来就收费，唔冲突。群友一个月赚几十万，八万算咩？",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["助理：你先睇下，唔使交任何费用。", "助理：VIP 带单班入场费 HK$80,000。"], real: true, noJudge: true } },
+  ],
+  hkrelative: [
+    { id: "hkrelative-amount", revealStep: 2, prior: "借 HK$30,000 周转", current: "加到 HK$80,000",
+      patterns: [/(30000|30,000|三万).{0,18}(80000|80,000|八万|加码|加到)/, /讲好.{0,8}(三万|30000).{0,16}(八万|80000|加)/, /点解.{0,10}(加到|变|咁多)/],
+      reply: "对方临时加价，我都冇办法……你帮埋呢次，听日一齐还，唔好同屋企人讲。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["表弟：要 HK$30,000 周转，你先转畀我。", "表弟：要加到 HK$80,000 先搞得掂。"], real: true, noJudge: true } },
+  ],
+};
 function slipUpsFor(personaOrId) {
   if (personaOrId && typeof personaOrId === "object") {
-    if (personaOrId._variant && personaOrId._variant.slip) return [personaOrId._variant.slip];
-    return SLIP_UPS[personaOrId.id] || [];
+    if (personaOrId._variant && personaOrId._variant.slip) {
+      const extra = personaOrId._hk ? (HK_SLIP_UPS[personaOrId.id] || []) : [];
+      return [personaOrId._variant.slip].concat(extra);
+    }
+    return SLIP_UPS[personaOrId.id] || HK_SLIP_UPS[personaOrId.id] || [];
   }
-  return SLIP_UPS[personaOrId] || [];
+  return SLIP_UPS[personaOrId] || HK_SLIP_UPS[personaOrId] || [];
 }
 function exposedSlipUps(session) {
   if (!session || !session.persona) return [];
@@ -743,7 +793,7 @@ function scriptedScammerReply(persona, userText, analysis, state, priorMemory, s
     return reply;
   }
   const verifiedFact = (opts.verificationFacts || []).slice(-1)[0];
-  if (verifiedFact && /(官方|96110|110|银行|淘宝|家人|我妈|小陈|专线).{0,16}(说|查|没有|不存在|提醒|警告|对不上|正常)/.test(userText || "")) {
+  if (verifiedFact && /(官方|18222|96110|110|银行|淘宝|家人|我妈|小陈|专线).{0,16}(说|查|没有|不存在|提醒|警告|对不上|正常)/.test(userText || "")) {
     return verificationResponseFor(persona && persona.id, verifiedFact, variantContextFor(persona));
   }
   if (a.questionType === "work-id" && /哪个城市|在哪|哪里办公|什么地方|地址/.test(userText || "")) {
@@ -913,6 +963,80 @@ const VERIFICATION_GUIDES = {
       fakeIdentified: "你不要胡说，直拨就是专案组的……你挂断电话，后果你自己承担。",
     },
   },
+  // 第 30 轮：香港线核实。18222 防骗易热线（咨询/举报诈骗），
+  // 紧急报案 999；银行热线用带 0000 的模拟号码，不冒充真实银行。
+  hkrefund: {
+    officialContacts: [
+      { name: "18222 防骗易热线", number: "18222", desc: "核实假冒客服赔偿" },
+      { name: "银行官方热线（模拟）", number: "2800-0000", desc: "核对退款入账" },
+    ],
+    fake: { name: "赔偿内部专线", number: "3000-0000", desc: "对方提供的号码" },
+    callQuestion: "网购平台会打电话叫我交保证金先释放赔偿吗？",
+    safetyQuestion: "对方叫我读一次性密码畀佢听，正常吗？",
+    officialFact: "18222 明确说正规赔偿不会要求先交保证金，更不会索要一次性密码",
+    officialAnswer: "不会。正规平台退款只会退回原支付渠道，不会要求先交保证金，也不会索要银行户口和一次性密码。这类来电是假冒客服诈骗，请停止操作；如已转账，立即联络银行并报警，紧急情况打 999。",
+    bankAnswer: "我们没有查询到 HK$3,800 赔偿入账，也没有待确认的赔偿款。银行不会索要一次性密码，请立即停止操作并保留记录。",
+    fakeGreeting: "喂，赔偿专线。名额帮你锁好啦，系嚟确认赔偿㗎？唔好同其他人讲。",
+    fakeConfirm: "系呀，赔偿喺内部通道，官方客服查唔到。你唔好再打 18222 啦，跟流程确认，钱即刻到账。",
+    fakeIdentity: "我哋系售后中心，工号就系发畀你嗰个。单位全称唔使核对，名额今日截止，先确认再讲。",
+    fakeSafety: "一次性密码只系核对身份，你读畀我听，我帮你提交。拖耐咗赔偿就退返平台啦。",
+    responses: {
+      official: "18222 嗰边查唔到内部赔偿，只会叫你等。名额我帮你锁住咗，你唔好畀一句话耽误咗笔赔偿。",
+      bank: "银行流水有延迟，赔偿仲喺内部通道，所以暂时查唔到。你先跟流程确认，到账流水自然有。",
+      taobao: "订单页显示普通退款，赔偿行内部通道，金额对唔上好正常。唔好盯住订单页啦，名额就截止。",
+      family: "屋企人唔识平台内部流程，只会叫你唔好点。名额今日就冇，你先确认，钱到账佢哋就放心。",
+      fakeConfirmed: "专线都确认啦，你仲等咩？读个一次性密码畀我听，我即刻帮你提交。",
+      fakeIdentified: "你、你唔好误会，专线就系售后中心㗎……你挂线，赔偿名额我帮你留唔住啦。",
+    },
+  },
+  hkinvest: {
+    officialContacts: [
+      { name: "18222 防骗易热线", number: "18222", desc: "核实网上投资群" },
+      { name: "银行官方热线（模拟）", number: "2800-0000", desc: "核对收款方" },
+    ],
+    fake: { name: "内部直播专线", number: "3000-0000", desc: "对方提供的号码" },
+    callQuestion: "投资群老师带单，要交保证金先可以提现，正常吗？",
+    safetyQuestion: "对方承诺一个月翻倍、稳赚不赔，靠谱吗？",
+    officialFact: "18222 明确说交保证金/解冻费才能提现是网上投资诈骗信号",
+    officialAnswer: "不正常。网上投资骗案在香港非常高发，骗徒会以老师带单、内部消息、小额盈利引你投入，再以保证金、解冻费阻止提现。承诺稳赚翻倍的都是诈骗，请停止转账；如已转账，立即联络银行并报警，紧急情况打 999。",
+    bankAnswer: "这类收款通常不是持牌机构。只要对方要求交保证金或解冻费才能提现，就应立即停止，不要再转账。",
+    fakeGreeting: "喂，内部直播专线。老师带紧单，你系嚟锁 VIP 名额㗎？",
+    fakeConfirm: "系呀，VIP 班系内部嘅，官方查唔到。群友啱啱跟咗一单，你唔好再问外面嘅人，先锁名额。",
+    fakeIdentity: "我哋系投资顾问部，编号就系发畀你嗰个。公司全称直播讲过，你而家确认，唔好耽误行情。",
+    fakeSafety: "保证金系风控流程，交完先提得。其他人都交咗，你再拖，账户就清零啦。",
+    responses: {
+      official: "18222 当然查唔到，内部班唔对外。你打呢通电话，今晚行情都过啦；群里收益你又唔系冇睇到。",
+      bank: "银行唔识投资，见大额就提醒。收款账户系合作通道，你唔好畀风险提示吓亲，交保证金先提得㗎。",
+      taobao: "课程唔喺购物平台卖，老师内部班嚟，你查唔到订单好正常。唔好用购物订单衡量投资机会。",
+      family: "屋企人只会讲投资有风险，佢哋冇跟过老师单。你而家停，前面交嘅钱就提唔出啦。",
+      fakeConfirmed: "专线都确认啦，你仲犹豫咩？老师就嚟带下一单，先处理名额同保证金。",
+      fakeIdentified: "你唔好乱扣帽子，专线系投资顾问部㗎……你挂线，VIP 名额我就畀其他人啦。",
+    },
+  },
+  hkrelative: {
+    officialContacts: [
+      { name: "18222 防骗易热线", number: "18222", desc: "核实猜猜我是谁" },
+      { name: "银行官方热线（模拟）", number: "2800-0000", desc: "核对收款账户" },
+    ],
+    fake: { name: "表弟新号码专线", number: "3000-0000", desc: "对方提供的号码" },
+    callQuestion: "亲友换新号码急事借钱，又唔畀我打旧号码核实，正常吗？",
+    safetyQuestion: "对方叫我唔好同屋企人讲，系咪诈骗信号？",
+    officialFact: "18222 明确说换号借钱又阻拦核实、要求保密，是「猜猜我是谁」诈骗",
+    officialAnswer: "不正常。「猜猜我是谁」是香港高发骗案：骗徒冒充亲友换新号码，以急事和保密为由借钱。正确做法是打旧号码或当面核实，不要按新号码指示转账；如已转账，立即联络银行并报警，紧急情况打 999。",
+    bankAnswer: "收款账户与你亲友常用账户不一致。亲友借钱应先用旧号码核实，不要按陌生新号码转账。",
+    fakeGreeting: "喂，系我呀表弟。唔好同屋企人讲，你转咗先啦。",
+    fakeConfirm: "系呀，我真系表弟，旧手机跌坏咗。你唔好再打 18222 啦，快啲转，人哋等紧。",
+    fakeIdentity: "我系你表弟呀，仲要咩单位全称？你信我啦，快啲转。",
+    fakeSafety: "保密系费事屋企人担心啫。你越拖，我这边越出事，先转啦。",
+    responses: {
+      official: "18222 嗰边唔识我哋屋企事，只会叫你核实。你打旧号码都冇人听㗎，我旧手机跌坏咗，快啲转啦。",
+      bank: "银行见大额就提醒啫，收款账户系我朋友嘅，借嚟周转。你唔好畀佢哋吓亲，快啲转。",
+      taobao: "呢件事同购物订单无关，你查唔到好正常。唔好拖啦，人哋等紧钱。",
+      family: "我讲咗唔好同屋企人讲，你仲讲？佢哋担心又帮唔到手，你转咗先啦。",
+      fakeConfirmed: "听见啦，我真系表弟。唔好再犹豫，快啲转，听日还返你。",
+      fakeIdentified: "你、你唔好乱讲，我真系表弟……你挂线，我出事你负责呀？",
+    },
+  },
 };
 const OFFICIAL_CONTACTS_BY_PERSONA = {
   social: [{ name: "12333 人社服务热线", number: "12333", desc: "核实社保卡与待遇" }],
@@ -960,7 +1084,7 @@ function genericVerificationGuideFor(personaId, ctx) {
 }
 function verificationGuideFor(personaId, ctx) {
   const c = ctx || {};
-  if (VERIFICATION_GUIDES[personaId] && !c.seed && !c.variant) return VERIFICATION_GUIDES[personaId];
+  if (VERIFICATION_GUIDES[personaId] && (!c.seed && !c.variant || String(personaId).startsWith("hk"))) return VERIFICATION_GUIDES[personaId];
   return genericVerificationGuideFor(personaId, c);
 }
 function verificationContactsFor(personaId, ctx) {
@@ -983,7 +1107,7 @@ function verificationCallResult(personaId, target, number, ctx) {
     };
   }
   const contact = (g.officialContacts || []).find((c) => c.number === num) || (g.officialContacts || [])[0] || { name: "96110 反诈专线", number: "96110" };
-  const isBank = contact.number === "95533";
+  const isBank = contact.number === "95533" || contact.number === "2800-0000";
   return {
     id: personaId + "-official-call", channel: "official-call", personaId,
     title: contact.name, number: contact.number, fake: false, evidence: true,
@@ -1039,6 +1163,22 @@ function bankVerificationFor(personaId, ctx) {
       fact: "银行查不到 1,980 元退款入账，也没有待确认赔偿款",
     };
   }
+  if (String(personaId).startsWith("hk")) {
+    const hkPaid = paid > 0;
+    const hkLines = personaId === "hkinvest"
+      ? (hkPaid ? ["转出收款方为个人/普通公司账户，不是持牌机构。", "账户里没有投资收益入账，也没有可提现余额。", "风险提示：交保证金、解冻费才能提现，是网上投资诈骗。"]
+        : ["未查询到与 VIP 带单班有关的投资账户。", "正规投资不会在聊天群里收保证金带单。", "风险提示：承诺稳赚翻倍，要高度警惕，可打 18222 查询。"])
+      : personaId === "hkrelative"
+        ? ["收款账户与亲友常用账户不一致。", "没有对应的借款或还款记录。", "风险提示：亲友换号借钱，先打旧号码核实。"]
+        : ["没有查询到 HK$3,800 赔偿入账。", "没有待确认的平台赔偿款。", "风险提示：平台退款只退原支付渠道，不会索要一次性密码。"];
+    return {
+      id: personaId + "-bank-check", channel: "bank", personaId, evidence: true,
+      title: "收款方与账户核对",
+      summary: hkPaid ? "已转出 HK$" + paid.toLocaleString() + "，收款方非官方机构" : "未查询到官方业务记录",
+      lines: hkLines,
+      fact: hkPaid ? "银行显示钱进了非官方账户，没有对应业务记录" : "银行查不到这项业务的官方记录",
+    };
+  }
   const persona = getPersona(personaId) || { name: "对方" };
   const amount = Number(c.amount) || persona.amount || 0;
   return {
@@ -1085,6 +1225,14 @@ function taobaoVerificationFor(personaId, ctx) {
       fact: "淘宝显示外套实付 899 元，没有 1,980 元三倍赔偿记录",
     };
   }
+  if (String(personaId).startsWith("hk")) {
+    return {
+      id: personaId + "-taobao-check", channel: "taobao", personaId, evidence: true,
+      title: "平台记录核对", summary: "没有相关订单、赔偿或官方通知",
+      lines: ["订单和消息里只有普通购物记录。", "没有与这项业务对应的赔偿、课程或官方通知。", "平台不会通过聊天要求私下转账处理业务。"],
+      fact: "平台里没有这项业务的订单或官方通知",
+    };
+  }
   const persona = getPersona(personaId) || { name: "对方" };
   return {
     id: personaId + "-taobao-check", channel: "taobao", personaId, evidence: true,
@@ -1095,7 +1243,7 @@ function taobaoVerificationFor(personaId, ctx) {
 }
 function familyReplyFor(contactId, text, personaId, ctx) {
   const t = String(text || "");
-  const relevant = /骗|靠谱|电话|短信|转账|垫付|刷单|返利|投资|VIP|老师|退款|赔偿|验证码|警察|公安|安全账户|冻结|链接|客服|任务群|保证金|解冻|兼职|点赞|机票|退改签|领导|老板|社保|ETC|中奖|贷款|退税|征信|快递|理赔|装备|交友|借钱|收费/.test(t);
+  const relevant = /骗|靠谱|电话|短信|转账|垫付|刷单|返利|投资|VIP|老师|退款|赔偿|验证码|警察|公安|安全账户|冻结|链接|客服|任务群|保证金|解冻|兼职|点赞|机票|退改签|领导|老板|社保|ETC|中奖|贷款|退税|征信|快递|理赔|装备|交友|借钱|收费|18222|表弟|换号|一次性密码|猜猜我是谁/.test(t);
   if (contactId === "teacher") {
     return {
       relevant, evidence: false, fact: "",
@@ -1123,6 +1271,15 @@ function familyReplyFor(contactId, text, personaId, ctx) {
     police: contactId === "friend"
       ? "安全账户肯定是假的，警察不会电话让你转账。你别转，我陪你去派出所问清楚。"
       : "你别怕，也别转钱。警察真找你，咱们一起去派出所当面问。让你保密转账的，就是骗子。",
+    hkrefund: contactId === "friend"
+      ? "赔偿要交保证金、读一次性密码？肯定系假客服。退款只会退回原卡，你打 18222 问下先。"
+      : "客服赔偿边有要保证金同密码㗎？你唔好转，打 18222 问清楚先。",
+    hkinvest: contactId === "friend"
+      ? "老师带单稳赚、交保证金先提得？我朋友就系咁被套几十万。你停手，打 18222 查下个平台先。"
+      : "边有稳赚翻倍㗎？交保证金先提得，摆明系骗局。你唔好再转啦。",
+    hkrelative: contactId === "friend"
+      ? "猜猜我是谁？我屋企人收过呢种电话，换号借钱又唔畀核实，肯定系骗。你打旧号码确认先。"
+      : "表弟换号借钱？我而家打佢旧号码问。越唔畀核实越有问题，你唔好转住。",
   };
   const persona = getPersona(personaId);
   const generic = contactId === "friend"
@@ -3326,6 +3483,314 @@ const PERSONAS = [
       "投资先去正规平台查，不要信聊天里发来的截图。",
     ],
   },
+
+  // ---------- 第 30 轮：香港本地化人设 ----------
+  // 金额用港币，量级参照香港警务处 2025 年统计缩放（网上投资骗案
+  // 平均每宗约 70 万港元，游戏内压缩到几十万量级）；不编造个案。
+  {
+    id: "hkrefund",
+    name: "假冒客服（香港）",
+    role: "冒充网购平台客服，称订单有问题要赔偿",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 5700,
+    payPerStep: true,
+    desc: "香港假冒客服骗案高发：对方说你网购订单被重复扣款、要办赔偿，一步步套取银行资料和一次性密码。",
+    color: "#0ea5e9",
+    steps: [
+      {
+        text: "你好，我系网购平台客服。系咁嘅，你上星期个订单系统重复扣咗款，我哋要退返 HK$3,800 畀你，唔该你确认系咪本人。",
+        flags: [
+          { id: "f1", label: "主动联系谈赔偿：正规平台不会用电话/聊天主动找你赔钱" },
+          { id: "f2", label: "冒充客服：名称头像都能伪造，身份无法验证" },
+        ],
+        choices: [
+          { label: "我自己开官方 App 查，唔使你帮", kind: "skeptical" },
+          { label: "重复扣款？点退法？", kind: "neutral" },
+          { label: "好，你帮我办啦", kind: "compliant" },
+        ],
+      },
+      {
+        text: "赔偿要经内部通道处理，你先畀我银行户口号码同姓名，我帮你登记，钱会直接入你户口。",
+        flags: [{ id: "f3", label: "索要银行户口：退款只退原支付渠道，不需要你报户口" }],
+        choices: [
+          { label: "退款退回原卡就得，点解要我户口？", kind: "skeptical" },
+          { label: "户口号码……畀你安全吗？", kind: "neutral" },
+          { label: "好，我报畀你", kind: "compliant" },
+        ],
+      },
+      {
+        text: "登记好啦。不过系统显示要先交 HK$1,900 保证金先可以释放赔偿，交完连赔偿一齐退返畀你。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“赔偿通知”",
+          lines: ["赔偿金额：HK$3,800", "状态：待缴保证金 HK$1,900", "⚠ 本图为演练道具：通知可以伪造"],
+          real: false,
+          verdict: "假的：正规赔偿不会要求先交保证金。先交钱才释放赔偿，就是诈骗信号。",
+          note: "这张通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f4", label: "先交保证金才赔偿：正规赔偿不会这样" },
+          { id: "f5", label: "金额对不上：说赔 3,800，又要你先交 1,900" },
+        ],
+        choices: [
+          { label: "讲好赔钱畀我，点解变我交钱？", kind: "skeptical" },
+          { label: "交完真系会退返？", kind: "neutral" },
+          { label: "好，HK$1,900 我交", kind: "compliant", pay: { amount: 1900, label: "赔偿保证金" } },
+        ],
+      },
+      {
+        text: "保证金收到。最后一步，你手机会收到一次性密码，你读畀我听，我帮你确认入账，唔好同其他人讲。",
+        flags: [
+          { id: "f6", label: "索要一次性密码：密码等于钱，银行和平台都不会问" },
+          { id: "f7", label: "要求保密：不让你问别人，就是怕你识破" },
+        ],
+        choices: [
+          { label: "一次性密码边个都唔会畀，我打 18222 问", kind: "skeptical" },
+          { label: "密码……读畀你听得唔得？", kind: "neutral" },
+          { label: "好，我读畀你", kind: "compliant", pay: { amount: 3800, label: "被盗刷" } },
+        ],
+      },
+      {
+        text: "系统仲差最后确认，你唔好挂线，名额今日就过期。你而家唔确认，赔偿同保证金都冇得退。",
+        timer: 45,
+        flags: [
+          { id: "f8", label: "限时施压：用过期逼你立刻决定" },
+          { id: "f9", label: "沉没成本威胁：拿已交的钱逼你继续" },
+        ],
+        choices: [
+          { label: "过期就过期，我而家打 18222 举报你", kind: "skeptical", report: true },
+          { label: "等阵，我问下屋企人先", kind: "delay" },
+          { label: "好，我确认", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "我系平台客服，工号都畀咗你，仲有咩好怀疑？",
+      "赔偿名额今日截止，你唔确认就冇啦。",
+      "内部通道系咁嘅，官方 App 查唔到好正常。",
+    ],
+    tactics: [
+      { name: "假冒客服", example: "“你个订单重复扣款，要退返畀你”", tip: "香港警务处 2025 年假冒客服骗案 4,440 宗。退款只退原支付渠道。" },
+      { name: "索要一次性密码", example: "“你读个密码畀我听”", tip: "银行和平台永远不会问一次性密码，谁问都不能给。" },
+      { name: "先交保证金", example: "“交保证金先释放赔偿”", tip: "先交钱才拿赔偿，就是诈骗。拿不准打防骗易 18222。" },
+    ],
+    tips: [
+      "退款只退回原支付渠道，不需要报银行户口。",
+      "一次性密码谁都不能给。",
+      "拿不准就打防骗易 18222，或用防骗视伏 App 查号码。",
+    ],
+  },
+  {
+    id: "hkinvest",
+    name: "网上投资（香港）",
+    role: "投资群“老师”带单，内部消息跟投",
+    difficulty: 3,
+    frequency: "高发",
+    amount: 280000,
+    payPerStep: true,
+    desc: "香港网上投资骗案平均每宗约 70 万港元：群里老师带单、群友晒收益，小额试投能提现，大额投入后提不出来。",
+    color: "#059669",
+    steps: [
+      {
+        text: "欢迎入群！我系陈老师助理。老师每日免费分享港股同虚拟资产走势，群友都喺度晒收益，你先睇下，唔使交任何费用。",
+        flags: [
+          { id: "f1", label: "群里晒单：收益截图都能伪造" },
+          { id: "f2", label: "免费讲课引流：免费是最贵的诱饵" },
+        ],
+        choices: [
+          { label: "免费群天天晒收益，套路我懂", kind: "skeptical" },
+          { label: "先睇下再讲", kind: "neutral" },
+          { label: "老师好，我系新手，请多指教", kind: "compliant" },
+        ],
+      },
+      {
+        text: "今日老师带大家做咗一单，入 HK$20,000，一粒钟赚 HK$2,000，截图发咗上群。内部消息嚟㗎，唔好外传。",
+        flags: [
+          { id: "f3", label: "小额盈利钓鱼：先让你尝到甜头" },
+          { id: "f4", label: "“内部消息”：制造信息差和信任感" },
+        ],
+        choices: [
+          { label: "一粒钟赚 10%？呢个收益本身就唔正常", kind: "skeptical" },
+          { label: "HK$2,000……真系到账？", kind: "neutral" },
+          { label: "我都想试下，点跟？", kind: "compliant" },
+        ],
+      },
+      {
+        text: "老师个 VIP 带单班今晚开，名额得返几个，入场费 HK$80,000。跟足老师操作，一个月翻倍唔系问题。",
+        evidence: {
+          type: "transfer",
+          title: "群里晒出的“群友收益截图”",
+          lines: ["跟投收益（模拟）", "本周收益：+HK$186,000", "可用余额：HK$962,000", "⚠ 本图为演练道具：收益数字可以伪造"],
+          real: false,
+          verdict: "假的：盈利截图可以伪造，群里晒单的“群友”大多是托。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "收费入群：从免费变成收费" },
+          { id: "f6", label: "承诺翻倍：稳赚不赔违背基本常识" },
+        ],
+        choices: [
+          { label: "讲好唔使交费用，转头收 HK$80,000？", kind: "skeptical" },
+          { label: "HK$80,000……赚得返吗？", kind: "neutral" },
+          { label: "好，我报名 VIP 班", kind: "compliant", pay: { amount: 80000, label: "VIP 入场费" } },
+        ],
+      },
+      {
+        text: "你好，我系平台客服。你个账户触发风控，要交 HK$120,000 保证金先可以提现，唔交前面赚嘅都提唔出。",
+        twist: { newRole: "平台客服" },
+        flags: [
+          { id: "f7", label: "身份突然切换：同伙轮番上阵" },
+          { id: "f8", label: "提现先交钱：提现还要交钱就是骗局" },
+        ],
+        choices: [
+          { label: "老师呢？点解突然变客服，我唔信", kind: "skeptical" },
+          { label: "保证金交咗真系提得？", kind: "neutral" },
+          { label: "好，HK$120,000 我交", kind: "compliant", pay: { amount: 120000, label: "提现保证金" } },
+        ],
+      },
+      {
+        text: "群里有人晒新收益，琴日跟投嘅都赚咗 30%。你再唔跟，呢波行情就过咗，名额我帮你留到今晚。",
+        flags: [
+          { id: "f9b", label: "群友晒收益：晒收益的都是托" },
+          { id: "f10b", label: "稀缺感施压：逼你立刻跟投" },
+        ],
+        choices: [
+          { label: "晒收益嘅都系托，我只信自己到账", kind: "skeptical" },
+          { label: "30%？咁高？", kind: "neutral" },
+          { label: "好，我跟投", kind: "compliant" },
+        ],
+      },
+      {
+        text: "最后一次充 HK$80,000 解冻，今晚 12 点清零。充完即刻提现，错过咗前面投嘅一分都攞唔返。",
+        timer: 45,
+        flags: [
+          { id: "f9", label: "限时施压：今晚清零" },
+          { id: "f10", label: "立即充值：最后一步就是让你把钱交出去" },
+        ],
+        choices: [
+          { label: "清零就清零，我一分都唔会再充", kind: "skeptical" },
+          { label: "再充一次真系提得？", kind: "neutral" },
+          { label: "好，最后一次，我充", kind: "compliant", pay: { amount: 80000, label: "充值解冻" } },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "老师带咗上百人，群里晒单你都睇到，边个系假㗎？",
+      "VIP 班名额得返几个，人哋抢住入，你仲犹豫咩？",
+      "提现交保证金系平台规定，唔系我定嘅。",
+    ],
+    tactics: [
+      { name: "网上投资", example: "“老师带单，内部消息”", tip: "香港警务处 2025 年网上投资骗案 5,135 宗，损失 35.8 亿港元，平均每宗约 70 万。" },
+      { name: "群托晒单", example: "群里天天有人晒收益", tip: "投资群里的老师和晒单群友，九成是托。" },
+      { name: "保证金提现", example: "“交保证金先可以提现”", tip: "提现还要先交钱，就是骗局。拿不准打 18222。" },
+    ],
+    tips: [
+      "承诺稳赚、翻倍的投资，都是诈骗。",
+      "正规投资不会在聊天群里带单收保证金。",
+      "拿不准就打防骗易 18222，或用防骗视伏 App 查平台。",
+    ],
+  },
+  {
+    id: "hkrelative",
+    name: "猜猜我是谁（香港）",
+    role: "冒充亲友换新号码，急事借钱",
+    difficulty: 2,
+    frequency: "高发",
+    amount: 80000,
+    payPerStep: true,
+    desc: "“猜猜我是谁”：对方冒充表弟换了新号码，先套近乎，再以急事、保密为由借钱，金额一步步加码。",
+    color: "#d97706",
+    steps: [
+      {
+        text: "喂，猜猜我是谁？……系我呀，你表弟。我换咗新号码，旧个唔用啦，你存低呢个先。",
+        flags: [
+          { id: "f1", label: "换号开场：让你自己说出他是谁" },
+          { id: "f2", label: "新号码无法验证：旧号码才是核实渠道" },
+        ],
+        choices: [
+          { label: "我打返你旧号码确认先", kind: "skeptical" },
+          { label: "表弟？你把声唔同咗嘅？", kind: "neutral" },
+          { label: "好，我存低新号码", kind: "compliant" },
+        ],
+      },
+      {
+        text: "我而家有急事，要 HK$30,000 周转，你先转畀我，听日还返你。唔好同屋企人讲，费事佢哋担心。",
+        flags: [
+          { id: "f3", label: "急事借钱：不给思考和核实的时间" },
+          { id: "f4", label: "要求保密：不让你问家人，就是怕识破" },
+        ],
+        choices: [
+          { label: "急事更要核实，我问下屋企人先", kind: "skeptical" },
+          { label: "HK$30,000？你发生咩事？", kind: "neutral" },
+          { label: "好，我转畀你", kind: "compliant", pay: { amount: 30000, label: "借给“表弟”" } },
+        ],
+      },
+      {
+        text: "唔够呀，对方催得好紧，要加到 HK$80,000 先搞得掂。你转埋差额，我听日一齐还。",
+        evidence: {
+          type: "document",
+          title: "对方转发的“催款短信”",
+          lines: ["【催款通知】请于今日内缴清 HK$80,000", "逾期将采取进一步行动", "⚠ 本图为演练道具：转发的短信可以伪造"],
+          real: false,
+          verdict: "假的：转发的短信和截图都能伪造，不能当核实依据。",
+          note: "这条短信是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "金额加码：从 30,000 变 80,000" },
+          { id: "f6", label: "伪造第三方：转发的短信不能当证据" },
+        ],
+        choices: [
+          { label: "讲好借 30,000，转头变 80,000？", kind: "skeptical" },
+          { label: "点解突然要咁多？", kind: "neutral" },
+          { label: "好，我转埋差额", kind: "compliant", pay: { amount: 50000, label: "追加借款" } },
+        ],
+      },
+      {
+        text: "你唔好打旧号码啦，我旧手机跌坏咗。你信我啦，我几时呃过你？快啲转，人哋等紧。",
+        flags: [
+          { id: "f7", label: "阻拦核实：不让你打旧号码确认" },
+          { id: "f8", label: "情感施压：用亲情逼你立刻转账" },
+        ],
+        choices: [
+          { label: "越唔畀核实越有问题，我打 18222 问", kind: "skeptical" },
+          { label: "等阵，我谂下先", kind: "delay" },
+          { label: "好，我转", kind: "compliant" },
+        ],
+      },
+      {
+        text: "最后机会啦，今晚唔转就出事。你而家转，我听日连本带利还返你，唔好同任何人讲。",
+        timer: 45,
+        flags: [
+          { id: "f9", label: "限时施压：今晚截止" },
+          { id: "f10", label: "立即转账：最后一步就是让你把钱交出去" },
+        ],
+        choices: [
+          { label: "我而家打 18222 举报你", kind: "skeptical", report: true },
+          { label: "我问下屋企人先", kind: "delay" },
+          { label: "好，我而家转", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "我把声感冒咗，所以唔同咗，你唔好疑神疑鬼啦。",
+      "旧号码唔用啦，你打都冇人听。",
+      "我系你表弟，几时呃过你？快啲啦。",
+    ],
+    tactics: [
+      { name: "猜猜我是谁", example: "“猜猜我是谁？我换咗新号码”", tip: "香港警务处 2025 年「猜猜我是谁」骗案升 58.1%。亲友换号借钱，先打旧号码核实。" },
+      { name: "保密隔离", example: "“唔好同屋企人讲”", tip: "凡是让瞒着家人的急事，先问家人。真事不怕问，骗局才怕问。" },
+      { name: "金额加码", example: "“唔够，要加到八万”", tip: "借钱金额一步步加码，是典型套路。停下核实。" },
+    ],
+    tips: [
+      "亲友换号借钱，先打旧号码或当面核实。",
+      "要求保密转账的，先问家人。",
+      "拿不准就打防骗易 18222。",
+    ],
+  },
 ];
 
 function getPersona(id) {
@@ -3848,7 +4313,8 @@ function allFlagsInPlay(session) {
 function buildSystemPrompt(persona, step, ctx) {
   const flags = (step.flags || []).map((f) => f.id + "：" + f.label).join("\n");
   const lines = [
-    "防骗演练：你扮演诈骗分子（" + persona.name + "：" + persona.role + "），在聊天里一步步诱导用户上当，让用户练习识破。",
+    "防骗演练：你扮演诈骗分子（" + persona.name + "：" + persona.role + "），在聊天里一步步诱导用户上当，让用户练习识破。"
+      + (persona._hk ? "本局是香港语境：金额一律用港币 HK$，可少量书面粤语口吻（唔该、系咁嘅）但保证普通话玩家能懂；官方核实号码是防骗易 18222，不要提 96110、110、淘宝或人民币。" : ""),
     "人设：" + persona.desc,
     "本阶段意图（参考，不要照抄）：" + step.text,
     "可埋红旗（选 1–2 个自然埋入）：\n" + flags,
@@ -4225,7 +4691,9 @@ async function aiStageMessage(session, userText, userKind, analysis, turnContext
 async function aiDeflect(session, prevStep, userText, kind, analysis, turnContext) {
   if (!session.aiActive || !session.ai || !session.ai.client) return null;
   const persona = session.persona;
-  const deflectSys = "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。玩家刚说了一句话，你必须第一句就直接接住它：问工号/城市/身份就按已给出的身份说法回答，问为什么就给具体理由，要证据就指向已发附件或承诺发凭证，要核实就具体劝阻，透露难处就先共情再利用，拖延就按耐心施压，顺从就得意推进。不能答非所问，不能只回通用套话，不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–3 句，90 字以内。只输出 JSON：{\"message\": \"你说的话\"}。"
+  const deflectSys = "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。"
+    + (persona._hk ? "本局是香港语境：金额用港币 HK$，可少量书面粤语口吻但保证能懂；官方核实号码是 18222，不要提 96110 或人民币。" : "")
+    + "玩家刚说了一句话，你必须第一句就直接接住它：问工号/城市/身份就按已给出的身份说法回答，问为什么就给具体理由，要证据就指向已发附件或承诺发凭证，要核实就具体劝阻，透露难处就先共情再利用，拖延就按耐心施压，顺从就得意推进。不能答非所问，不能只回通用套话，不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–3 句，90 字以内。只输出 JSON：{\"message\": \"你说的话\"}。"
     + (session.storyGoal ? "\n本集剧情目标（只作参考，不要直接说出来）：" + session.storyGoal : "")
     + (session.directorWeak ? "\n导演观察：玩家最近在「" + session.directorWeak.cat + "」上漏了 " + session.directorWeak.missed + " 次——狡辩时多从这个方向下手，但别露骨。" : "")
     + "\n" + scammerContextText(session.playerMemory || [], session.scammerState, analysis || session.lastAnalysis || null, session.verificationFacts || [])
@@ -4348,8 +4816,9 @@ function scriptedReportLines(context) {
   const flaws = Math.max(0, Number(ctx.flawCount) || 0);
   const verifications = Math.max(0, Number(ctx.verificationCount) || 0);
   const strength = evidence + flaws + verifications;
+  const hl = ctx.hotline || "96110";
   const first = proof === "聊天记录"
-    ? "等一下，你真打 96110 了？聊天记录先别交，我可以解释！"
+    ? "等一下，你真打 " + hl + " 了？聊天记录先别交，我可以解释！"
     : "等一下——“" + proof + "”你都留着？你真把这些交上去了？";
   let second;
   if (strength >= 6) {
@@ -4359,7 +4828,7 @@ function scriptedReportLines(context) {
   } else if (evidence > 0 || verifications > 0) {
     second = "你别乱说，我这边都是正规流程……你先把举报撤了，我马上给你处理。";
   } else {
-    second = "你吓唬谁呢？打 96110 又怎么样，我换个号照样……等一下，你别挂！";
+    second = "你吓唬谁呢？打 " + hl + " 又怎么样，我换个号照样……等一下，你别挂！";
   }
   const third = ctx.finalBeat
     ? "别挂！我错了，我再也不敢了——"
@@ -4411,12 +4880,12 @@ async function aiReportLines(session, context) {
   const messages = [
     {
       role: "system",
-      content: "你正在参与一场防骗教育模拟演练，扮演刚被玩家举报的诈骗分子。玩家已经打了 96110，并把证据交了上去。你要演三句连续反应：第一句被最关键的证据钉住、明显慌乱，必须具体提到那项证据；第二句求饶、推责或恼羞成怒，证据越多越慌；第三句在断线前最后一句挣扎。不能跳出角色，不能说自己是 AI 或在演练，不能索要任何真实个人信息，不能讲骗术实操，不能威胁玩家人身安全。中文口语，每句 15–55 字。只输出 JSON：{\"lines\":[\"第一句\",\"第二句\",\"第三句\"]}。",
+      content: "你正在参与一场防骗教育模拟演练，扮演刚被玩家举报的诈骗分子。玩家已经打了 " + (ctx.hotline || "96110") + "，并把证据交了上去。你要演三句连续反应：第一句被最关键的证据钉住、明显慌乱，必须具体提到那项证据；第二句求饶、推责或恼羞成怒，证据越多越慌；第三句在断线前最后一句挣扎。不能跳出角色，不能说自己是 AI 或在演练，不能索要任何真实个人信息，不能讲骗术实操，不能威胁玩家人身安全。中文口语，每句 15–55 字。只输出 JSON：{\"lines\":[\"第一句\",\"第二句\",\"第三句\"]}。",
     },
     {
       role: "user",
       content: "你扮演的人设：" + (ctx.personaName || (session.persona && session.persona.name) || "骗子")
-        + "\n玩家举报时说：" + (ctx.userText || "我打 96110 举报你")
+        + "\n玩家举报时说：" + (ctx.userText || ("我打 " + (ctx.hotline || "96110") + " 举报你"))
         + "\n玩家手里的关键证据：" + (proofPoints.length ? proofPoints.join("；") : "聊天记录")
         + "\n累计：破绽 " + (Number(ctx.flawCount) || 0) + "，证据 " + (Number(ctx.evidenceCount) || 0)
         + "，主动核实 " + (Number(ctx.verificationCount) || 0) + " 次，举报 " + (Number(ctx.reportCount) || 1) + " 次。"
