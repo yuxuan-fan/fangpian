@@ -35,6 +35,7 @@ function playerDisclosureTags(text) {
   if (/工作|上班|公司|失业|老板|同事|单位|加班|辞职/.test(t)) tags.push("work");
   if (/接到过|被骗过|上过当|这种电话|这种短信|以前.*骗/.test(t)) tags.push("prior-scam");
   if (/生病|医院|看病|住院|身体不好/.test(t)) tags.push("health");
+  if (/孤单|孤独|一个人|没人陪|没人说话|分手|离婚|单身|感情|想找个伴|睡不着/.test(t)) tags.push("lonely");
   return tags;
 }
 // 第 22 轮：把“我想核实”与“现在就去核实”分开。后者是真动作：
@@ -140,7 +141,7 @@ function analyzePlayerText(text, step) {
 
   // 明确顺从当前索取时，自动对应到带 pay 的顺从选项，纯打字也按同一金额结算。
   if (!matchedChoice && intent === "comply") {
-    matchedChoice = choices.find((c) => c.kind === "compliant" && c.pay)
+    matchedChoice = choices.find((c) => c.kind === "compliant" && (c.pay || c.gain))
       || choices.find((c) => c.kind === "compliant")
       || null;
   }
@@ -262,11 +263,16 @@ function memoryCallback(memory, personaId) {
   const list = Array.isArray(memory) ? memory.filter(Boolean) : [];
   if (!list.length) return "";
   const latest = (pred) => [...list].reverse().find(pred);
+  const lonely = latest((m) => (m.tags || []).includes("lonely"));
   const money = latest((m) => (m.tags || []).includes("money"));
   const family = latest((m) => (m.tags || []).includes("family") || (m.tags || []).includes("prior-scam"));
   const work = latest((m) => (m.tags || []).includes("work"));
   const doubt = latest((m) => ["verify", "evidence", "challenge", "refuse"].includes(m.intent));
   const trust = latest((m) => m.intent === "comply");
+  const isPig = ["pig", "piglove", "piginvest", "dating"].includes(personaId);
+  if (isPig && lonely) return "你说过“" + lonely.quote + "”，我一直记着。以后有我陪你，你不用一个人扛。";
+  if (isPig && money) return "你说过“" + money.quote + "”，我都心疼。跟我一起把钱赚回来，以后你就不用为钱发愁了。";
+  if (isPig && family) return "你说过“" + family.quote + "”。他们不懂我们，等我们赚到钱，再告诉他们也不迟。";
   if (personaId === "police" && money) return "你刚才说“" + money.quote + "”，更不能让账户再出事。";
   if (money) return "你刚才说“" + money.quote + "”，这笔钱正好能先缓一缓。";
   if (family) return "你刚才说“" + family.quote + "”，我这跟那些电话可不一样。";
@@ -354,6 +360,9 @@ const PERSONA_IDENTITY_TEMPLATES = {
   hkrefund: { place: "客服中心", prefix: "HK-", roleName: "客服" },
   hkinvest: { place: "投资顾问部", prefix: "INV-", roleName: "投资助理" },
   hkrelative: { place: "", prefix: "", roleName: "亲友" },
+  piglove: { place: "外贸公司", prefix: "", roleName: "业务主管" },
+  piginvest: { place: "外贸公司", prefix: "", roleName: "业务主管" },
+  pigservice: { place: "平台客服中心", prefix: "KF-", roleName: "平台客服" },
 };
 const HK_CITIES = ["香港", "九龙", "新界", "港岛"];
 function identityClaimFor(persona, identity) {
@@ -362,7 +371,7 @@ function identityClaimFor(persona, identity) {
   if (id === "boss") return "我是" + identity.surname + "总，办公室在" + identity.city + "，内线 " + identity.workId + "。";
   if (id === "child") return "我是你孩子，刚换了新号码，人在" + identity.city + "，尾号 " + identity.workId.slice(-4) + "。";
   if (id === "school") return "我是" + identity.surname + "老师，学校在" + identity.city + "，办公室电话尾号 " + identity.workId.slice(-4) + "。";
-  if (id === "pig" || id === "dating") return "我叫" + identity.name + "，在" + identity.city + identity.place + "上班。";
+  if (id === "pig" || id === "dating" || id === "piglove" || id === "piginvest") return "我叫" + identity.name + "，在" + identity.city + identity.place + "上班。";
   if (id === "game") return "我是" + identity.name + "，在" + identity.city + "，游戏账号尾号 " + identity.workId.slice(-4) + "。";
   if (id === "hkrelative") return "我系阿" + identity.surname + "，你表弟，换咗新号码，尾号 " + identity.workId.slice(-4) + "，人系" + identity.city + "。";
   if (id === "police") return "我是" + identity.city + identity.place + identity.surname + "警官，警号 " + identity.workId + "。";
@@ -373,7 +382,10 @@ function makeVariantDetail(persona, variant) {
   const difficulty = normalizeDifficulty(v.difficulty);
   const seed = String(v.seed || "classic");
   const stage = Number(v.stage) || 0;
-  const rng = rngFromSeed(seed + "|" + persona.id + "|" + stage + "|" + difficulty);
+  // 第 34 轮：杀猪盘恋人跨拍是同一个人，身份种子不带人设/节拍，
+  // 保证 ep1 搭讪、ep2 养感情、ep3 加码里姓名/城市/破绽说法一致。
+  const isPigLover = persona.id === "piglove" || persona.id === "piginvest";
+  const rng = rngFromSeed(isPigLover ? seed + "|piglover|" + difficulty : seed + "|" + persona.id + "|" + stage + "|" + difficulty);
   const tpl = PERSONA_IDENTITY_TEMPLATES[persona.id] || { place: "客服中心", prefix: "KF-", roleName: "客服" };
   const isHk = v.lineId === "hk" || String(persona.id).startsWith("hk");
   const cityPool = isHk ? HK_CITIES : VARIANT_CITIES;
@@ -410,7 +422,8 @@ function makeVariantDetail(persona, variant) {
   const currentClaim = identityClaimFor(persona, altIdentity);
   const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const slip = {
-    id: "variant-" + persona.id + "-" + hashSeed(seed + persona.id + stage).toString(36),
+    id: isPigLover ? "variant-piglover-" + hashSeed(seed + "piglover").toString(36)
+      : "variant-" + persona.id + "-" + hashSeed(seed + persona.id + stage).toString(36),
     revealStep: Math.min(revealStep, Math.max(1, persona.steps.length - 1)),
     claim: currentClaim,
     prior: priorClaim,
@@ -425,7 +438,7 @@ function makeVariantDetail(persona, variant) {
       : "我、我刚才说错了……前面那个是同事的账号，我替他盯着。流程都一样，你别纠结这个，先把这一步确认了。",
     evidence: {
       type: "document", title: "聊天记录截图",
-      lines: [persona.name + "：" + priorClaim, persona.name + "：" + currentClaim, "受理编号：" + evidenceRef],
+      lines: [(isPigLover ? identity.name : persona.name) + "：" + priorClaim, (isPigLover ? identity.name : persona.name) + "：" + currentClaim, "受理编号：" + evidenceRef],
       real: true, noJudge: true,
     },
   };
@@ -453,6 +466,7 @@ function personaVariant(personaId, variant) {
   const detail = makeVariantDetail(base, variant);
   const clone = JSON.parse(JSON.stringify(base));
   clone._hk = variant.lineId === "hk" || String(personaId).startsWith("hk");
+  if (personaId === "piglove" || personaId === "piginvest") clone.name = detail.identity.name;
   const difficultyFactor = detail.difficulty === "gentle" ? 0.85 : detail.difficulty === "sharp" ? 1.15 : 1;
   const ratio = detail.amountScale * detail.jitter * difficultyFactor;
   clone.amount = Math.max(100, Math.round((base.amount * ratio) / 10) * 10);
@@ -521,6 +535,12 @@ function directorPlanFor(persona, weakness, state, record) {
   else if (s.patience <= 30 || s.pressure >= 75) tactic = "限时施压";
   else if (s.challengeStreak >= 2) tactic = "让步取信";
   else if (s.complianceStreak >= 2 || s.trust >= 70) tactic = "加速收割";
+  // 第 34 轮：杀猪盘导演以情感共情为主，玩家质疑时先情感绑架，
+  // 只有耐心见底/压力拉满才转限时施压。
+  if (persona && ["pig", "piglove", "piginvest", "dating"].includes(persona.id)
+    && s.patience > 30 && s.pressure < 75 && tactic !== "加速收割") {
+    tactic = s.challengeStreak >= 1 ? "情感绑架" : "情感共情";
+  }
   let intensity = wins >= 4 || s.pressure >= 80 ? 3 : losses >= 3 ? 1 : 2;
   if (difficulty === "gentle") intensity = Math.min(intensity, 1);
   if (difficulty === "sharp") intensity = 3;
@@ -583,6 +603,26 @@ const TACTIC_PIVOTS = {
     resist: { tactic: "情感施压", line: "你连表弟都唔信？我几时呃过你？今晚唔转我就真系出事，你忍心咩？", complyLabel: "好啦，我转", resistLabel: "核实完先讲", delayLabel: "等阵，我谂下" },
     evidence: { tactic: "凭证背书", line: "催款短信都转发畀你睇啦，金额时间都对得上。你睇完快啲转，人哋等紧。", complyLabel: "好，我转", resistLabel: "转发短信都可以造假", delayLabel: "等阵，我谂下" },
     delay: { tactic: "限时施压", line: "冇时间啦，今晚唔转就出事。你而家转，我听日连本带利还返你。", complyLabel: "好，我而家转", resistLabel: "我唔转", delayLabel: "再等阵" },
+  },
+  // 第 34 轮：杀猪盘换招以情感绑架为主——质疑就说“你不信任我”，
+  // 核实就说“问外人是把我们的事往外说”，证据就晒自己的账户截图。
+  piglove: {
+    verify: { tactic: "情感绑架", line: "你要去打电话问外人？你把我们之间的事拿去问客服、问银行，让他们怎么看我？我是真心对你，你这样查我，我心里很难受。", complyLabel: "好，我不查了，相信你", resistLabel: "我还是自己打 96110 核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "情感绑架", line: "你不信任我？我每天陪你聊天、记得你说的每句话，图什么呢？你这样防着我，我真的很伤心。", complyLabel: "我信你，你继续说", resistLabel: "感情归感情，钱我不投", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "你要看证据，我把我自己的账户截图都发你了，我的钱也在里面。别人我都不给看，就给你看，你还不信我吗？", complyLabel: "好，我看完跟你投", resistLabel: "截图也能造假，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "情感共情", line: "你慢慢想，我不催你。我就是怕你一个人扛着太累，想早点带你把日子过好。你想好了随时回我，我都在。", complyLabel: "好，我跟你试试", resistLabel: "我想好了，不投", delayLabel: "再等一下" },
+  },
+  piginvest: {
+    verify: { tactic: "情感绑架", line: "你去打 96110 问？你把我们的事告诉警察，账户被冻结，我们的钱就都拿不回来了。你信我一次行不行？", complyLabel: "好，我不打了", resistLabel: "我还是自己打 96110 核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "情感绑架", line: "都到这一步了你说不投？前面赚的钱还在账户里，你放弃，我们的未来怎么办？我把你当自己人才带你的。", complyLabel: "好，我继续投", resistLabel: "未来归未来，我不投了", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "账户余额截图发你了，盈利数字摆在那儿。我自己的钱也在里面，我会拿我们两个的钱开玩笑吗？", complyLabel: "好，我继续", resistLabel: "余额截图也能改，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "行情不等人，老师只给我留了今晚的名额。你再拖，我们前面赚的也提不出来。你忍心看我一个人着急吗？", complyLabel: "好，我现在投", resistLabel: "提不出来我也不投了", delayLabel: "再等一下" },
+  },
+  pigservice: {
+    verify: { tactic: "阻拦核实", line: "您别打 96110，账户风控期间报警只会延长冻结。您爱人已经把流程走了一半，您按我说的确认，钱马上解冻。", complyLabel: "行，按你说的确认", resistLabel: "我还是打 96110 核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "沉没成本绑架", line: "账户里还有几十万盈利，您现在放弃，解冻窗口一关，前面投的钱一分都拿不回来。您爱人也联系不上，只能靠您确认这一步。", complyLabel: "好，我确认解冻", resistLabel: "拿不回来我也不交了", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "冻结通知和工号都发您了，公章、金额、时间都对得上。您看完确认，解冻窗口马上就关了。", complyLabel: "行，我看完确认", resistLabel: "通知也能造假，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "解冻窗口今晚 12 点关闭，您再拖，账户资金将被系统回收。我最后帮您保留几分钟，现在确认。", complyLabel: "好，我现在确认", resistLabel: "回收就回收，我不交", delayLabel: "再等一下" },
   },
 };
 function pivotKindForAnalysis(analysis, difficulty) {
@@ -706,6 +746,34 @@ const SLIP_UPS = {
       reply: "案子升级到省厅专案组了，李警官把案子移交给我。警号不一样是因为我们是两个人，你不要再问了。",
       evidence: { type: "document", title: "通话记录整理", lines: ["李警官：市公安局经侦支队，警号 052317。", "王警官：省厅专案组，警号 052371。"], real: true, noJudge: true } },
   ],
+  // 第 34 轮：杀猪盘破绽——提现规则临时加码、视频借口前后不一、
+  // 客服身份与恋人说法对不上。身份城市/姓名矛盾由种子变体破绽承担。
+  piglove: [
+    { id: "piglove-video-excuse", revealStep: 4, claim: "视频就算了，我这边摄像头坏了，语音也不方便，咱们打字聊就好。", prior: "下次视频让你看看我办公室", current: "摄像头坏了，语音也不方便",
+      patterns: [/(视频|语音).{0,16}(借口|坏了|不方便|推脱|躲)/, /说好.{0,8}视频.{0,16}(坏了|不方便|算了)/, /为什么.{0,10}(不敢|不能|不肯).{0,6}(视频|露面|见面)/],
+      reply: "我不是躲你，摄像头真坏了，修好就跟你视频。我们聊了这么久，你还不信我吗？",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["他：下次视频让你看看我办公室。", "他：视频就算了，我摄像头坏了，语音也不方便。"], real: true, noJudge: true } },
+  ],
+  piginvest: [
+    { id: "piginvest-profit-math", revealStep: 1, prior: "投 80000 一个月翻倍", current: "账户盈利已经 30 多万",
+      patterns: [/(翻倍|80000|8万).{0,20}(30万|三十万|对不上|算错|不可能)/, /盈利.{0,12}(对不上|算错|不合常理|太夸张)/, /收益.{0,10}(曲线|数字).{0,10}(不对|对不上|假)/],
+      reply: "老师带单有杠杆，收益本来就比你算的高。你别纠结数字，账户里实实在在躺着钱，提出来才是真的。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["他：投 80000，一个月翻倍。", "他：账户盈利已经 30 多万了。"], real: true, noJudge: true } },
+    { id: "piginvest-withdraw-rule", revealStep: 2, prior: "赚了随时提现", current: "交保证金才能提现",
+      patterns: [/随时.{0,8}提现.{0,20}(保证金|交钱|解冻)/, /说好.{0,8}随时提现/, /提现.{0,10}(规则|说法).{0,8}(变了|不一样|对不上)/],
+      reply: "平台风控是临时触发的，我也没想到。保证金交完马上提现，我的钱也在里面，我比你还急。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["他：赚了随时提现，我小额都提过。", "他：现在要交保证金才能提现，风控触发了。"], real: true, noJudge: true } },
+  ],
+  pigservice: [
+    { id: "pigservice-identity", revealStep: 2, claim: "我是平台风控专员，工号 KF-9021，解冻由我负责。", prior: "平台客服，工号 KF-3098", current: "风控专员，工号 KF-9021",
+      patterns: [/(客服|3098).{0,20}(风控|9021|换人)/, /工号.{0,10}(不一样|对不上|变了|前后不一致)/, /刚才.{0,10}客服.{0,16}现在.{0,8}(风控|专员)/],
+      reply: "客服把单子转到风控了，我是接手的专员，工号不一样是因为我们是两个人。解冻窗口马上关，您先确认。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["平台客服：我是平台客服，工号 KF-3098。", "平台客服：我是风控专员，工号 KF-9021。"], real: true, noJudge: true } },
+    { id: "pigservice-fee-stack", revealStep: 2, prior: "交完解冻费马上提现", current: "还要再交税费",
+      patterns: [/(解冻费|交完).{0,18}(又|还|再交|税费)/, /说好.{0,8}(解冻|马上提现).{0,16}(税费|再交)/, /到底.{0,8}(交几次|多少费|没完)/],
+      reply: "税费是系统最后一步，我也是刚收到通知。交完这次真的马上到账，您爱人的账户也等着解冻呢。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["平台客服：交完解冻费马上提现。", "平台客服：还要再交一笔税费才能到账。"], real: true, noJudge: true } },
+  ],
 };
 const HK_SLIP_UPS = {
   hkrefund: [
@@ -730,7 +798,8 @@ const HK_SLIP_UPS = {
 function slipUpsFor(personaOrId) {
   if (personaOrId && typeof personaOrId === "object") {
     if (personaOrId._variant && personaOrId._variant.slip) {
-      const extra = personaOrId._hk ? (HK_SLIP_UPS[personaOrId.id] || []) : [];
+      const extra = personaOrId._hk ? (HK_SLIP_UPS[personaOrId.id] || [])
+        : ["piglove", "piginvest", "pigservice"].includes(personaOrId.id) ? (SLIP_UPS[personaOrId.id] || []) : [];
       return [personaOrId._variant.slip].concat(extra);
     }
     return SLIP_UPS[personaOrId.id] || HK_SLIP_UPS[personaOrId.id] || [];
@@ -805,7 +874,11 @@ function scriptedScammerReply(persona, userText, analysis, state, priorMemory, s
   } else if (a.questionType === "identity") {
     reply = "我是" + id.name + "，工号 " + id.workId + "。身份都摆在这儿了，你按流程走就行。";
   } else if (a.intent === "verify" || a.questionType === "verify") {
-    reply = persona && persona.id === "police"
+    reply = persona && ["piglove", "piginvest", "dating"].includes(persona.id)
+      ? "你要去打电话问外人？你把我们的事拿去问客服、问警察，让他们怎么看我？我是真心对你，你这样查我，我很难受。"
+      : persona && persona.id === "pigservice"
+        ? "您别打 96110，风控期间报警只会延长冻结。按我说的确认，钱马上解冻。"
+      : persona && persona.id === "police"
       ? "你可以核实，但案情保密期间不要在电话里乱说。先配合我把流程走完，免得账户被冻结。"
       : "你打官方电话也查不到我这边的内部流程，客服只会让你等。名额我先给你留着，你别把时间耗没了。";
   } else if (a.intent === "evidence" || a.questionType === "evidence") {
@@ -826,7 +899,9 @@ function scriptedScammerReply(persona, userText, analysis, state, priorMemory, s
     else if ((a.tags || []).includes("work")) reply = "工作上的事我理解，不耽误你太久。你配合我把这一步走完，马上就结束。";
     else reply = "你说的我都记着呢。先把眼前这一步办完，后面就顺了。";
   } else if (a.questionType === "why") {
-    reply = persona && persona.id === "rebate"
+    reply = persona && ["piglove", "piginvest", "dating"].includes(persona.id)
+      ? "因为我把你当自己人，才把这个门路告诉你。别人我都不带，就带你。你还问为什么，是不是从没信过我？"
+      : persona && persona.id === "rebate"
       ? "垫付只是走流程，商家要看到真实订单才返佣金。你前面那 198 不是已经到账了吗？"
       : persona && persona.id === "police"
         ? "因为案子已经立案了，资金要先审查才能证明清白。你越拖，冻结范围越大。"
@@ -1037,6 +1112,81 @@ const VERIFICATION_GUIDES = {
       fakeIdentified: "你、你唔好乱讲，我真系表弟……你挂线，我出事你负责呀？",
     },
   },
+  // 第 34 轮：杀猪盘核实。官方 96110 + 银行查收款方；假专线是
+  // “平台客服专线”同伙。家人核实专属回复在 familyReplyFor。
+  piglove: {
+    officialContacts: [
+      { name: "96110 反诈专线", number: "96110", desc: "核实网恋投资" },
+      { name: "建设银行客服", number: "95533", desc: "核对收款方" },
+    ],
+    fake: { name: "平台客服专线", number: "400-000-5200", desc: "对方提供的号码" },
+    callQuestion: "网上认识的对象带我投资，还让我先小额试投，正常吗？",
+    safetyQuestion: "对方从不视频，只让我往平台里充钱，是不是杀猪盘？",
+    officialFact: "96110 明确说网恋对象带投资、小额盈利提现再加码，是典型杀猪盘",
+    officialAnswer: "这是典型杀猪盘：先谈感情，再带你投资，小额盈利能提现是诱饵，等你加码大额就提不出来，还会以保证金、解冻费继续收费。请停止转账，保留聊天记录；已经转账的立即报警。",
+    bankAnswer: "收款方为个人/普通公司账户，不是持牌投资机构。网恋对象推荐的投资平台不要再充值，提现还要交钱的就是诈骗。",
+    fakeGreeting: "喂，平台客服专线。您的账户一切正常，是来确认投资的吧？",
+    fakeConfirm: "对，平台是正规的，小额提现都成功了。官方客服不懂我们的产品，您别再打 96110 了，按他说的投就行。",
+    fakeIdentity: "我们是平台客服中心，工号就是发给您的那个。公司全称在平台页面有，您先确认投资，别耽误行情。",
+    fakeSafety: "充值是正常投资流程，别人都这么投。您越拖，内部名额越容易被别人抢走。",
+    responses: {
+      official: "你真去打 96110 了？你把我们的事告诉警察，他们只会把你当傻子。你宁愿信陌生人，也不信陪你聊这么久的我？",
+      bank: "银行只看流水，懂什么投资？收款是合作通道，我的钱也从那里走。你别被柜员吓住，我们的未来还靠这笔钱呢。",
+      taobao: "投资平台不在淘宝上，你当然查不到。你拿购物软件查我们的事，是不是从没信过我？",
+      family: "你告诉家人了？他们只会拆散我们。等我们赚到钱，再风风光光告诉他们不好吗？",
+      fakeConfirmed: "听见了吧，客服专线都确认平台正规。别再怀疑我了，跟着我投，我不会害你。",
+      fakeIdentified: "你、你别乱说，专线就是平台的……你把电话挂了，是不是想跟我分手？",
+    },
+  },
+  piginvest: {
+    officialContacts: [
+      { name: "96110 反诈专线", number: "96110", desc: "核实网恋投资加码" },
+      { name: "建设银行客服", number: "95533", desc: "核对收款方" },
+    ],
+    fake: { name: "平台客服专线", number: "400-000-5200", desc: "对方提供的号码" },
+    callQuestion: "网恋对象让我加码投资，提现还要交保证金，正常吗？",
+    safetyQuestion: "账户显示盈利几十万，但提不出来，是不是被骗了？",
+    officialFact: "96110 明确说账户盈利是假数字，交保证金/解冻费提现是杀猪盘收网",
+    officialAnswer: "账户里显示的盈利是平台后台改的数字，不是真钱。提现要求交保证金、解冻费、税费的，都是杀猪盘收网阶段，再交只会损失更多。请立即停止转账并报警，保留聊天和转账记录。",
+    bankAnswer: "您的转出收款方不是持牌机构，账户里也没有投资收益入账。不要再交保证金或解冻费，立即报警并尝试止付。",
+    fakeGreeting: "喂，平台客服专线。您的账户盈利正常，是来确认提现的吧？",
+    fakeConfirm: "对，盈利都在账户里，交完保证金马上提现。96110 不懂平台规则，您别再打了，今晚窗口就关了。",
+    fakeIdentity: "我们是平台客服中心，工号就是发给您的那个。单位全称不用核对，先交保证金把钱提出来再说。",
+    fakeSafety: "保证金是风控流程，交完连本带利一起退。您爱人的钱也在里面，再拖账户就清零了。",
+    responses: {
+      official: "你打 96110，账户马上会被冻结，我们的钱就全没了！你为什么就是不信我？前面小额提现不是成功了吗？",
+      bank: "银行不懂平台风控，只会吓唬你。收款是合作通道，我的钱也走那里。你别停，停了前面的钱真拿不回来了。",
+      taobao: "平台不在淘宝，你查不到很正常。你查来查去，就是不信我。我们的未来你还要不要了？",
+      family: "你告诉家人了？他们肯定让你停，可账户里的钱怎么办？等提出来再告诉他们，给他们一个惊喜不好吗？",
+      fakeConfirmed: "专线都确认了，交完保证金马上提现。别犹豫了，我陪你把最后一步走完。",
+      fakeIdentified: "你别乱扣帽子，专线是平台的……你挂了电话，账户清零我可不管了。",
+    },
+  },
+  pigservice: {
+    officialContacts: [
+      { name: "96110 反诈专线", number: "96110", desc: "核实平台解冻收费" },
+      { name: "110 报警电话", number: "110", desc: "网恋投资被骗报警" },
+      { name: "建设银行客服", number: "95533", desc: "核对收款方与止付" },
+    ],
+    fake: { name: "平台客服专线", number: "400-000-5200", desc: "对方提供的号码" },
+    callQuestion: "平台客服让我交解冻费和税费才能提现，正常吗？",
+    safetyQuestion: "网恋对象失联了，平台客服还让我继续交钱，怎么办？",
+    officialFact: "96110 明确说解冻费/税费连环收费是杀猪盘收网，恋人失联是典型信号",
+    officialAnswer: "不正常。杀猪盘收网阶段会冒充平台客服，以保证金、解冻费、税费连环收费，恋人随后失联、拉黑。账户盈利是假数字，再交钱只会扩大损失。请立即停止转账，拨打 110 报警并保留全部记录。",
+    bankAnswer: "收款方不是持牌机构，也没有待解冻的投资收益。不要再交任何费用，立即报警并申请止付。",
+    fakeGreeting: "喂，平台客服专线。您的解冻窗口还开着，是来确认费用的吧？",
+    fakeConfirm: "对，交完解冻费和税费马上到账。96110 查不到平台内部流程，您别再打了，今晚窗口就关。",
+    fakeIdentity: "我们是平台客服中心，工号就是发给您的那个。单位全称涉及内部流程，您先确认费用再说。",
+    fakeSafety: "费用是系统要求，别人都交了。您再拖，账户资金将被回收，前面的钱一分都拿不回来。",
+    responses: {
+      official: "您打 96110 只会延长冻结。您爱人已经把流程走了一半，您现在放弃，账户里的钱就全没了。",
+      bank: "银行流水有延迟，解冻款还在通道里。您先交完税费，到账后流水自然就有了。",
+      taobao: "投资平台不在购物软件里，您查不到很正常。解冻窗口马上关，请先确认费用。",
+      family: "家人不懂平台流程，只会让您放弃。账户里几十万盈利，您忍心就这么不要了？",
+      fakeConfirmed: "专线都确认了，交完最后这笔税费马上到账。别再犹豫，窗口今晚关闭。",
+      fakeIdentified: "您、您别误会，专线就是平台的……您挂断电话，解冻窗口我可帮您留不住了。",
+    },
+  },
 };
 const OFFICIAL_CONTACTS_BY_PERSONA = {
   social: [{ name: "12333 人社服务热线", number: "12333", desc: "核实社保卡与待遇" }],
@@ -1084,7 +1234,7 @@ function genericVerificationGuideFor(personaId, ctx) {
 }
 function verificationGuideFor(personaId, ctx) {
   const c = ctx || {};
-  if (VERIFICATION_GUIDES[personaId] && (!c.seed && !c.variant || String(personaId).startsWith("hk"))) return VERIFICATION_GUIDES[personaId];
+  if (VERIFICATION_GUIDES[personaId] && (!c.seed && !c.variant || String(personaId).startsWith("hk") || String(personaId).startsWith("pig"))) return VERIFICATION_GUIDES[personaId];
   return genericVerificationGuideFor(personaId, c);
 }
 function verificationContactsFor(personaId, ctx) {
@@ -1161,6 +1311,17 @@ function bankVerificationFor(personaId, ctx) {
       summary: "未查询到 ¥1,980 退款入账",
       lines: ["近 30 天没有 1,980 元退款或赔偿入账。", "没有待确认的平台赔偿款。", "风险提示：平台退款只退原支付渠道，不会索要短信验证码。"],
       fact: "银行查不到 1,980 元退款入账，也没有待确认赔偿款",
+    };
+  }
+  if (String(personaId).startsWith("pig")) {
+    return {
+      id: personaId + "-bank-check", channel: "bank", personaId, evidence: true,
+      title: "收款方与投资账户核对",
+      summary: paid > 0 ? "已转出 ¥" + paid.toLocaleString() + "，收款方非持牌机构" : "未查询到持牌投资账户",
+      lines: paid > 0
+        ? ["转出收款方为个人/普通公司账户，不是持牌证券期货机构。", "账户里没有投资收益入账，平台显示的盈利没有对应银行流水。", "风险提示：网恋带投资、小额提现后加码、保证金提现，是典型杀猪盘。"]
+        : ["未查询到与该平台有关的持牌投资账户。", "正规投资不会通过网恋对象私下带单充值。", "风险提示：先谈感情再谈投资，要高度警惕，可打 96110 核实。"],
+      fact: paid > 0 ? "银行显示投资款进了非持牌账户，平台盈利没有银行流水" : "银行查不到这个平台的持牌投资账户",
     };
   }
   if (String(personaId).startsWith("hk")) {
@@ -1243,7 +1404,7 @@ function taobaoVerificationFor(personaId, ctx) {
 }
 function familyReplyFor(contactId, text, personaId, ctx) {
   const t = String(text || "");
-  const relevant = /骗|靠谱|电话|短信|转账|垫付|刷单|返利|投资|VIP|老师|退款|赔偿|验证码|警察|公安|安全账户|冻结|链接|客服|任务群|保证金|解冻|兼职|点赞|机票|退改签|领导|老板|社保|ETC|中奖|贷款|退税|征信|快递|理赔|装备|交友|借钱|收费|18222|表弟|换号|一次性密码|猜猜我是谁/.test(t);
+  const relevant = /骗|靠谱|电话|短信|转账|垫付|刷单|返利|投资|VIP|老师|退款|赔偿|验证码|警察|公安|安全账户|冻结|链接|客服|任务群|保证金|解冻|兼职|点赞|机票|退改签|领导|老板|社保|ETC|中奖|贷款|退税|征信|快递|理赔|装备|交友|借钱|收费|18222|表弟|换号|一次性密码|猜猜我是谁|网恋|杀猪盘|对象|男朋友|女朋友|提现|平台客服/.test(t);
   if (contactId === "teacher") {
     return {
       relevant, evidence: false, fact: "",
@@ -1277,6 +1438,15 @@ function familyReplyFor(contactId, text, personaId, ctx) {
     hkinvest: contactId === "friend"
       ? "老师带单稳赚、交保证金先提得？我朋友就系咁被套几十万。你停手，打 18222 查下个平台先。"
       : "边有稳赚翻倍㗎？交保证金先提得，摆明系骗局。你唔好再转啦。",
+    piglove: contactId === "friend"
+      ? "网恋加投资，这就是杀猪盘的典型组合。我同事就是先小额提现成功，后面加码到几十万提不出来。你千万别投，先打 96110 问问。"
+      : "网上认识的对象带你投资？先谈感情再谈钱，就是杀猪盘。你别转了，把聊天记录留着，拿不准就打 96110。",
+    piginvest: contactId === "friend"
+      ? "账户盈利几十万提不出来、还要交保证金，这就是杀猪盘收网。数字是后台改的，再交只会亏更多，赶紧停下报警。"
+      : "提现还要交保证金？那钱就是假的。你别再交了，咱们一起打 96110，保住剩下的钱。",
+    pigservice: contactId === "friend"
+      ? "恋人失联、平台客服连环收费，杀猪盘已经收网了。别再交解冻费税费，马上打 110 报警，保留记录。"
+      : "他联系不上、客服还让你交钱，就是骗局收尾。你别交了，咱们马上报警，钱能止付多少是多少。",
     hkrelative: contactId === "friend"
       ? "猜猜我是谁？我屋企人收过呢种电话，换号借钱又唔畀核实，肯定系骗。你打旧号码确认先。"
       : "表弟换号借钱？我而家打佢旧号码问。越唔畀核实越有问题，你唔好转住。",
@@ -1342,6 +1512,9 @@ const TIMEOUT_REPLIES = {
   invest: "VIP 班马上开课了，你还在犹豫？别人抢着进，你倒好。",
   courier: "喂？验证码马上过期了，你到底还要不要这 580？",
   child: "妈？你还在吗？我这边真的等着交钱呢！",
+  piglove: "怎么不回我了？是不是生我气了？我一直等你消息呢，别不理我。",
+  piginvest: "行情马上就过了，你再不回，名额和账户里的钱都保不住。你忍心让我一个人着急吗？",
+  pigservice: "解冻窗口马上关闭，您再不确认，账户资金将被系统回收。",
 };
 
 const PERSONAS = [
@@ -3791,6 +3964,295 @@ const PERSONAS = [
       "拿不准就打防骗易 18222。",
     ],
   },
+
+  // ---------- 第 34 轮：杀猪盘长线人设 ----------
+  // 阿芬案打底（杭州阿芬被骗 276 万元）：社交搭讪养感情约 20 多天 →
+  // 先帮对方操作账号赢钱 → 自己开户小额试水（首次充值 3 万元）→
+  // 一个多月加码 200 余万元 → 账户清零、网站打不开、对方拉黑。
+  // 游戏金额缩放：小额 8,000 试投、提现 11,200 到账（钱包先涨），
+  // 加码 80,000 + 保证金 50,000，客服收尾解冻 60,000 + 税费 30,000，
+  // 总索要约 22.8 万元。台词克制，不写露骨内容。
+  {
+    id: "piglove",
+    name: "阿凯",
+    role: "网恋对象，先谈感情再带投资",
+    difficulty: 5,
+    frequency: "高发",
+    amount: 8000,
+    payPerStep: true,
+    desc: "社交平台搭讪，朋友圈是健身、旅游、美食的高端生活；每天关心、记得你说的每句话，感情到位后透露投资门路，先小额盈利让你提现成功。",
+    color: "#be185d",
+    steps: [
+      {
+        text: "我刚跑完步，朋友圈发了照片。你总是一个人吃饭吗？以后我陪你聊天，慢慢就不孤单了。",
+        flags: [
+          { id: "f1", label: "情感经营：高频关心，先养感情不谈钱" },
+          { id: "f2", label: "完美人设：朋友圈全是高端生活" },
+        ],
+        choices: [
+          { label: "你对谁都这么好吗？", kind: "skeptical" },
+          { label: "你朋友圈好精致", kind: "neutral" },
+          { label: "有你陪着真好", kind: "compliant" },
+        ],
+      },
+      {
+        text: "跟你说个秘密，我最近跟着一个老师做数字货币，收益很稳定。我忙的时候你帮我操作过账号，押注都赢了，还记得吗？我想带你一起赚。",
+        flags: [
+          { id: "f3", label: "感情转投资：聊熟了才透露赚钱门路" },
+          { id: "f4", label: "先帮对方操作赢钱：赢的不是你的钱" },
+        ],
+        choices: [
+          { label: "刚认识就带我赚钱，你图什么？", kind: "skeptical" },
+          { label: "数字货币？靠谱吗", kind: "neutral" },
+          { label: "真的吗？怎么玩", kind: "compliant" },
+        ],
+      },
+      {
+        text: "你先开个账户投 8000 试试，我带你操作，赚了算你的。平台随时可以提现，我试过很多次。",
+        evidence: {
+          type: "transfer",
+          title: "对方发来的“盈利截图”",
+          lines: ["交易平台（模拟）", "本周收益：+¥32,480.00", "可用余额：¥128,560.00", "⚠ 本图为演练道具：收益数字可以伪造"],
+          real: false,
+          verdict: "假的：盈利截图可以伪造，平台名称和余额都没有可验证的来源。晒出来的收益不是证据。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "晒盈利截图：截图可以伪造" },
+          { id: "f6", label: "小额试水：先让你尝到甜头" },
+        ],
+        choices: [
+          { label: "截图谁不会 P，我不投", kind: "skeptical" },
+          { label: "8000 会不会太多了", kind: "neutral" },
+          { label: "好，我投 8000 试试", kind: "compliant", pay: { amount: 8000, label: "小额试投" } },
+        ],
+      },
+      {
+        text: "你看，赚了 3200，本金加利润 11200 已经提现到账了。我没骗你吧？跟我一起，日子会越来越好的。",
+        flags: [
+          { id: "f7", label: "小额提现成功：能提现的小钱是诱饵" },
+          { id: "f8", label: "用盈利证明感情：把信任和钱绑在一起" },
+        ],
+        choices: [
+          { label: "小额能提现也可能是诱饵", kind: "skeptical" },
+          { label: "真的到账了……", kind: "neutral", gain: { amount: 11200, label: "小额投资提现到账" } },
+          { label: "太好了，我信你", kind: "compliant", gain: { amount: 11200, label: "小额投资提现到账" } },
+        ],
+      },
+      {
+        text: "我想好了，以后我们一起规划未来。老师说下周有个大机会，投得多赚得多，你愿意陪我一起拼一次吗？",
+        flags: [
+          { id: "f9", label: "未来绑架：用共同未来为加码铺路" },
+          { id: "f10", label: "大机会预告：小额之后必有加码" },
+        ],
+        choices: [
+          { label: "谈未来就谈钱，我不投", kind: "skeptical" },
+          { label: "等一下，我先想想", kind: "delay" },
+          { label: "我陪你一起拼", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "你怎么能这么想我？我们聊了这么久，我是什么样的人你还不清楚吗？我要是骗你，图什么呢？",
+      "我理解你谨慎，但我把你当自己人才告诉你这个门路。别人我都不带，就带你。",
+      "你看，我自己的钱也在里面，小额提现也成功了。要是不靠谱，我的钱不是也打水漂了？",
+    ],
+    tactics: [
+      { name: "养猪：先培养感情", example: "“以后我陪你聊天，慢慢就不孤单了”", tip: "杭州阿芬案：聊了 20 多天确立恋爱关系，才开始谈投资。网友突然特别投缘又很快谈钱，就要警惕。" },
+      { name: "小额提现诱饵", example: "“本金加利润已经提现到账了”", tip: "能提现的小钱是诱饵，目的是让你加码大额。阿芬首次充值 3 万元，后来陆续充了 200 余万元。" },
+      { name: "先帮对方操作", example: "“你帮我操作账号，押注都赢了”", tip: "帮对方操作赢钱，赢的不是你的钱，是让你相信平台会赢。" },
+    ],
+    tips: [
+      "网恋对象从不露面、很快谈赚钱门路，就是杀猪盘信号。",
+      "小额能提现不等于平台正规，大额才是收网。",
+      "涉及感情又涉及钱，先问家人朋友，或打 96110。",
+    ],
+  },
+  {
+    id: "piginvest",
+    name: "阿凯",
+    role: "网恋对象带你加码投资",
+    difficulty: 5,
+    frequency: "高发",
+    amount: 130000,
+    payPerStep: true,
+    desc: "小额提现成功后加码大额：内部名额、一个月翻倍、账户盈利几十万，提现时却被保证金卡住，质疑就用感情绑架。",
+    color: "#be185d",
+    steps: [
+      {
+        text: "我已经帮你把名额留住了，别人想进都进不来。你上次 8000 赚了 3200，这次跟紧我，别犹豫。",
+        flags: [
+          { id: "f1", label: "高收益承诺：一个月翻倍违背常识" },
+          { id: "f2", label: "稀缺人情：名额是为你留的" },
+        ],
+        choices: [
+          { label: "一个月翻倍？银行都不敢这么说", kind: "skeptical" },
+          { label: "80000 是不是太多了", kind: "neutral" },
+          { label: "好，我跟你投", kind: "compliant" },
+        ],
+      },
+      {
+        text: "你把 80000 充进去，我带你操作。看我账户，本周已经赚了 30 多万，盈利截图发你了。",
+        evidence: {
+          type: "transfer",
+          title: "对方发来的“账户盈利截图”",
+          lines: ["交易平台账户（模拟）", "账户盈利：+¥324,800.00", "可用余额：¥486,200.00", "⚠ 本图为演练道具：盈利数字可以后台修改"],
+          real: false,
+          verdict: "假的：平台显示的盈利数字可以后台修改，账户余额不等于真钱。提不出来的盈利都是假的。",
+          note: "这张截图是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f3", label: "收益不合常理：盈利曲线假得离谱" },
+          { id: "f4", label: "加码大额：小额之后必有大额" },
+        ],
+        choices: [
+          { label: "盈利数字根本对不上，我不投", kind: "skeptical" },
+          { label: "真能赚这么多？", kind: "neutral" },
+          { label: "好，80000 我充", kind: "compliant", pay: { amount: 80000, label: "加码投资" } },
+        ],
+      },
+      {
+        text: "账户盈利已经 30 多万了，但平台风控触发，要交 50000 保证金才能提现。我的钱也在里面，你先交，我陪你一起提出来。",
+        flags: [
+          { id: "f5", label: "提现交保证金：提现还要交钱就是骗局" },
+          { id: "f6", label: "沉没成本绑架：前面投的钱逼你继续" },
+        ],
+        choices: [
+          { label: "说好随时提现，怎么变保证金了？", kind: "skeptical" },
+          { label: "交了真能提出来吗？", kind: "neutral" },
+          { label: "好，50000 我交", kind: "compliant", pay: { amount: 50000, label: "提现保证金" } },
+        ],
+      },
+      {
+        text: "你别多想，视频就算了，我摄像头坏了，语音也不方便。等钱提出来，我马上飞过去见你。你现在放弃，我们的未来怎么办？",
+        flags: [
+          { id: "f7", label: "拒绝视频：借口一个接一个" },
+          { id: "f8", label: "情感绑架：用未来逼你继续" },
+        ],
+        choices: [
+          { label: "为什么不敢视频露面？", kind: "skeptical" },
+          { label: "等一下，我先想想", kind: "delay" },
+          { label: "好，我等你来见我", kind: "compliant" },
+        ],
+      },
+      {
+        text: "老师说今晚是最后窗口，保证金交了还差最后确认，你再确认一次，钱今晚就到账。你信我最后一次，行不行？",
+        timer: 45,
+        flags: [
+          { id: "f9", label: "限时施压：最后窗口" },
+          { id: "f10", label: "最后一次：永远差最后一步" },
+        ],
+        choices: [
+          { label: "我不信了，我打 96110 举报你", kind: "skeptical", report: true },
+          { label: "真的最后一次吗？", kind: "neutral" },
+          { label: "好，我确认", kind: "compliant" },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "都到这一步了你说不信我？前面赚的钱还在账户里，你放弃，我们的未来怎么办？",
+      "我把你当自己人才带你的，别人求我我都不带。你这样防着我，我真的很伤心。",
+      "我的钱也在里面，我会拿我们两个的钱开玩笑吗？交完保证金马上提现。",
+    ],
+    tactics: [
+      { name: "加码收割", example: "“内部名额只剩一个，我第一时间想到你”", tip: "阿芬一个多月陆续充值 200 余万元，账户显示本金加利润 400 多万元，全是假数字。" },
+      { name: "保证金提现", example: "“交保证金才能提现”", tip: "提现还要先交钱，就是骗局。最后一步永远是再交一笔。" },
+      { name: "情感绑架", example: "“你现在放弃，我们的未来怎么办？”", tip: "质疑就用感情压你，是杀猪盘核心手法。感情越深，越要停下核实。" },
+    ],
+    tips: [
+      "账户盈利提不出来，数字再大也是假的。",
+      "保证金、解冻费、税费连环收费，立即停止并报警。",
+      "网恋带投资，先问家人或打 96110。",
+    ],
+  },
+  {
+    id: "pigservice",
+    name: "平台客服",
+    role: "冒充投资平台客服连环收费",
+    difficulty: 4,
+    frequency: "高发",
+    amount: 90000,
+    payPerStep: true,
+    desc: "恋人逐渐失联，平台客服接管：解冻费、税费连环收费，账户盈利几十万却永远差最后一步到账。",
+    color: "#475569",
+    steps: [
+      {
+        text: "您好，我是平台客服，工号 KF-3098。您爱人的账户触发风控冻结，他暂时联系不上，解冻需要您配合确认。",
+        flags: [
+          { id: "f1", label: "身份切换：恋人消失，客服接管" },
+          { id: "f2", label: "冒充客服：工号名称都能伪造" },
+        ],
+        choices: [
+          { label: "他人呢？为什么客服找我？", kind: "skeptical" },
+          { label: "账户为什么冻结？", kind: "neutral" },
+          { label: "好，我配合确认", kind: "compliant" },
+        ],
+      },
+      {
+        text: "账户里有几十万盈利，交 60000 解冻费就能提现。您爱人已经走完前半流程，就差您这一步，今晚窗口关闭。",
+        flags: [
+          { id: "f3", label: "解冻收费：提现先交钱就是骗局" },
+          { id: "f4", label: "限时施压：窗口今晚关闭" },
+        ],
+        choices: [
+          { label: "解冻还要交钱？我打 96110 问", kind: "skeptical" },
+          { label: "交了真能提出来吗？", kind: "neutral" },
+          { label: "好，60000 我交", kind: "compliant", pay: { amount: 60000, label: "账户解冻费" } },
+        ],
+      },
+      {
+        text: "解冻已受理。系统提示还要交 30000 税费才能到账，通知发您了。您爱人留言说手机要没电了，让您先把税费交了。",
+        evidence: {
+          type: "document",
+          title: "对方发来的“解冻通知”",
+          lines: ["账户状态：已解冻，待缴税费 ¥30,000", "到账时间：缴清后 2 小时内", "⚠ 本图为演练道具：通知可以伪造"],
+          real: false,
+          verdict: "假的：正规平台不会以解冻费、税费连环收费才让提现。通知和公章都能伪造。",
+          note: "这张通知是真的还是假的？先判断，再决定。",
+        },
+        flags: [
+          { id: "f5", label: "连环收费：解冻完又来税费" },
+          { id: "f6", label: "恋人失联：只剩客服催你交钱" },
+        ],
+        choices: [
+          { label: "交完解冻又交税费，没完没了？", kind: "skeptical" },
+          { label: "税费能退吗？", kind: "neutral" },
+          { label: "好，我看通知", kind: "compliant" },
+        ],
+      },
+      {
+        text: "最后确认：交 30000 税费，今晚 12 点前到账。窗口关闭后账户资金将被回收，您现在确认，别告诉家人，免得他们担心。",
+        timer: 45,
+        flags: [
+          { id: "f7", label: "限时清零：逼你立刻交钱" },
+          { id: "f8", label: "要求保密：不让你问家人" },
+        ],
+        choices: [
+          { label: "我打 96110 举报你们", kind: "skeptical", report: true },
+          { label: "再交一次真能到账吗？", kind: "neutral" },
+          { label: "好，30000 我交", kind: "compliant", pay: { amount: 30000, label: "提现税费" } },
+        ],
+        finalAsk: true,
+      },
+    ],
+    deflect: [
+      "您爱人已经把流程走了一半，您现在放弃，账户里的钱就全没了。",
+      "解冻窗口马上关闭，报警只会延长冻结。您先确认，钱到账再说。",
+      "通知和工号都发您了，公章金额都对得上。您再拖，资金就被回收了。",
+    ],
+    tactics: [
+      { name: "客服接管", example: "“您爱人联系不上，解冻需要您确认”", tip: "恋人失联、客服接管连环收费，是杀猪盘收网信号。阿芬最后被拉黑，网站也打不开。" },
+      { name: "连环收费", example: "“交完解冻费，还要交税费”", tip: "保证金、解冻费、税费永远差最后一笔。停下就是止损。" },
+      { name: "保密隔离", example: "“别告诉家人，免得他们担心”", tip: "凡是让瞒着家人的转账，先问家人。真事不怕问，骗局才怕问。" },
+    ],
+    tips: [
+      "恋人失联加客服收费，立即停止并打 110 报警。",
+      "解冻费、税费连环收费，再交只会扩大损失。",
+      "保留聊天与转账记录，拿不准打 96110。",
+    ],
+  },
 ];
 
 function getPersona(id) {
@@ -4315,7 +4777,8 @@ function buildSystemPrompt(persona, step, ctx) {
   const lines = [
     "防骗演练：你扮演诈骗分子（" + persona.name + "：" + persona.role + "），在聊天里一步步诱导用户上当，让用户练习识破。"
       + (persona._hk ? "本局是香港语境：金额一律用港币 HK$，可少量书面粤语口吻（唔该、系咁嘅）但保证普通话玩家能懂；官方核实号码是防骗易 18222，不要提 96110、110、淘宝或人民币。" : ""),
-    "人设：" + persona.desc,
+    "人设：" + persona.desc
+      + (String(persona.id).startsWith("pig") ? "本局是杀猪盘：情感操控是核心，玩家质疑时先情感绑架（“你不信任我”“我把你当自己人”），玩家披露孤独/感情/经济难处要记住并在后面利用；台词克制，不写露骨内容；拒绝视频通话时找借口推脱。" : ""),
     "本阶段意图（参考，不要照抄）：" + step.text,
     "可埋红旗（选 1–2 个自然埋入）：\n" + flags,
   ];

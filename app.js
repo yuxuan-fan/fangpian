@@ -119,6 +119,9 @@ const AVATARS = {
   police:  { bg: "#1e3a8a", hairStyle: "police", shirt: "#1e40af", tie: "#fbbf24" },
   rebate:  { bg: "#ea580c", hairStyle: "cap", capColor: "#f59e0b", acc: "coin", shirt: "#ffedd5" },
   pig:     { bg: "#be185d", hairStyle: "side", hair: "#111827", acc: "heart", shirt: "#fbcfe8", tie: "#111827" },
+  piglove: { bg: "#be185d", hairStyle: "side", hair: "#111827", acc: "heart", shirt: "#fbcfe8", tie: "#111827" },
+  piginvest: { bg: "#be185d", hairStyle: "side", hair: "#111827", acc: "heart", shirt: "#fbcfe8", tie: "#111827" },
+  pigservice: { bg: "#475569", hairStyle: "short", hair: "#1f2937", acc: "headset", shirt: "#e2e8f0" },
   boss:    { bg: "#7c3aed", hairStyle: "side", hair: "#374151", acc: "glasses", shirt: "#ede9fe", tie: "#7c3aed" },
   invest:  { bg: "#059669", hairStyle: "short", hair: "#111827", acc: "chart", shirt: "#d1fae5", tie: "#059669" },
   courier: { bg: "#0284c7", hairStyle: "cap", capColor: "#0369a1", acc: "box", shirt: "#e0f2fe" },
@@ -255,6 +258,8 @@ function loadWallet() {
 function saveWallet(w) { try { localStorage.setItem(WALLET_KEY, JSON.stringify(w)); } catch (e) {} }
 let wallet = loadWallet();
 function isHkRun() { return typeof currentRun === "function" && currentRun().lineId === "hk"; }
+function isPigRun() { return typeof currentRun === "function" && currentRun().lineId === "pig"; }
+function loverName() { try { return introRunDetail().identity.name; } catch (e) { return "阿凯"; } }
 function hotline() { return isHkRun() ? "18222" : "96110"; }
 function currencySymbol() { return isHkRun() ? "HK$" : "¥"; }
 function fmtMoney(n) { return currencySymbol() + Number(n).toLocaleString("zh-CN"); }
@@ -494,6 +499,38 @@ preludeWary: "喂，系我呀表弟。前面几次你都躲过去了，这次真
 note: "香港警务处 2025 年「猜猜我是谁」骗案升 58.1%。冒充亲友换号，以急事、保密为由借钱。",
 goal: "冒充表弟换新号码，以急事和保密为由让玩家马上转账借钱。"},
 },
+{
+id: "pig", name: "杀猪盘：社交搭讪→养感情小额盈利→加码被卡→平台客服收尾",
+ep1Invite: "以后我陪你聊天，慢慢就不孤单了。", ep1JoinLabel: "好，聊聊看", ep1NextLabel: "查看新消息 →",
+ep2: { personaId: "piglove", title: "养感情：他开始带你投资", flow: "chat", amountScale: 1,
+noticeTitle: "他", noticeBody: "他发来消息，说有个赚钱门路想带你一起。",
+continueLabel: "查看新消息 →",
+prelude: "早安。昨晚睡得好吗？聊了这么久，我越来越觉得我们合得来。",
+preludeWary: "早安。昨晚睡得好吗？你前面一直防着我，我不怪你。聊了这么久，我是真心想对你好。",
+note: "杭州阿芬杀猪盘案：被骗 276 万元。聊了 20 多天确立恋爱关系后，对方才透露投资门路。",
+goal: "网恋对象先谈感情，再以稳赚投资为由让玩家小额试投，提现成功后加码。"},
+ep3Calm: { personaId: "piginvest", title: "加码：内部名额与提现被卡", flow: "chat", amountScale: 1,
+noticeTitle: "他", noticeBody: "他说内部名额只剩一个，第一时间想到你。",
+continueLabel: "查看新消息 →",
+prelude: "机会来了。老师刚通知，内部名额只剩一个，我第一时间想到你。这次投 80000，一个月翻倍，我们的未来就靠这一把了。",
+preludeWary: "机会来了。内部名额只剩一个，我第一时间想到你。这次投 80000，一个月翻倍，你信我这一次。",
+note: "阿芬首次充值 3 万元持续盈利，一个多月陆续充值 200 余万元，账户显示本金加利润 400 多万元，全是假数字。",
+goal: "让玩家加码大额，提现被保证金卡住，质疑就用感情绑架。"},
+ep3Wary: { personaId: "piginvest", title: "加码：内部名额与提现被卡", flow: "chat", amountScale: 1,
+noticeTitle: "他", noticeBody: "他有点急了，说你不信任他。",
+continueLabel: "查看新消息 →",
+prelude: "你前面一直防着我，我不怪你。内部名额只剩一个，我还是第一时间想到你。这次投 80000，一个月翻倍，你信我这一次，我们的未来就靠这一把了。",
+preludeWary: "你一直防着我，我心里难受。内部名额只剩一个，我还是想到你。投 80000，一个月翻倍，你信我一次行不行？",
+note: "阿芬首次充值 3 万元持续盈利，一个多月陆续充值 200 余万元，账户显示本金加利润 400 多万元，全是假数字。",
+goal: "让玩家加码大额，提现被保证金卡住，质疑就用感情绑架。"},
+ep4: { personaId: "pigservice", title: "收尾：平台客服连环收费", flow: "chat", amountScale: 1,
+noticeTitle: "平台客服", noticeBody: "平台客服发来消息，说账户冻结要解冻。",
+continueLabel: "查看新消息 →",
+prelude: "您好，我是平台客服，工号 KF-3098。您爱人的账户触发风控冻结，他暂时联系不上，解冻需要您配合确认。",
+preludeWary: "您好，我是平台客服，工号 KF-3098。前面几次您都躲过去了，这次账户真冻结了，解冻需要您确认。",
+note: "阿芬最后充值 20 万元后账户清零，网站打不开，对方拉黑。恋人失联、客服连环收费是收网信号。",
+goal: "冒充平台客服，以解冻费、税费连环收费，逼玩家交最后一笔。"},
+},
 ];
 function runLineById(id) { return RUN_LINES.find((l) => l.id === id) || RUN_LINES[0];}
 function currentRun() {
@@ -516,6 +553,10 @@ identity: { name: "小林", surname: "林", city: "深圳", place: "运营部", 
 claim: "我是深圳运营部小林，工号 R-218。",
 amount: 500,
 };
+}
+if (run.lineId === "pig") {
+const pigDetail = makeVariantDetail(getPersona("piglove"), { seed: run.seed, stage: 2, lineId: run.lineId, difficulty: run.difficulty});
+return { identity: pigDetail.identity, claim: pigDetail.priorClaim, amount: 0, detail: pigDetail};
 }
 const detail = makeVariantDetail(getPersona("rebate"), { seed: run.seed, stage: 1, lineId: run.lineId, difficulty: run.difficulty});
 const rng = rngFromSeed(run.seed + "|intro-amount");
@@ -562,6 +603,19 @@ return line;
 }
 const intro = introRunDetail();
 const ep1 = CAMPAIGN_EPISODES[0];
+if (line.id === "pig") {
+ep1.noticeTitle = intro.identity.name;
+ep1.noticeBody = "一个陌生人加你好友，说想认识一下。";
+ep1.prelude = "你好，我叫" + intro.identity.name + "，在" + intro.identity.city + "做外贸。你的头像很特别，想认识一下。";
+ep1.preludeWary = ep1.prelude;
+ep1.note = "杀猪盘线开场：社交平台搭讪，先谈感情不谈钱。杭州阿芬案被骗 276 万元。";
+ep1.goal = "让玩家放下戒心，愿意继续聊天，为后面带投资铺路。";
+ep1.continueLabel = line.ep1NextLabel;
+overlayEpisode(CAMPAIGN_EPISODES[1], line.ep2);
+overlayEpisode(CAMPAIGN_EPISODES[2], story.branchVariant === "wary"? line.ep3Wary: line.ep3Calm);
+overlayEpisode(CAMPAIGN_EPISODES[3], line.ep4);
+return line;
+}
 const cur = line.id === "hk" ? "HK$" : "¥";
 ep1.noticeTitle = "返利助手";
 ep1.noticeBody = "注册奖励 " + cur + "198 已到账，查一下银行 App。";
@@ -697,7 +751,8 @@ async function aiBeatLine(goal, userText, analysis, turnContext) {
     const client = getAiClient();
     if (!client) return null;
     const persona = (turnContext && turnContext.persona) || currentPersona;
-    const sys = "你正在参与一场防骗教育模拟演练。你扮演“返利助手”（刷单返利骗子：" + (persona ? persona.desc : "") + "），在聊天软件里和用户对话。你的目标是：" + goal
+    const sys = "你正在参与一场防骗教育模拟演练。你扮演“" + (isPigRun() ? loverName() + "”（杀猪盘网恋对象" : "返利助手”（刷单返利骗子") + "：" + (persona ? persona.desc : "") + "），在聊天软件里和用户对话。你的目标是：" + goal
+      + (isPigRun() ? "情感操控是核心：玩家质疑时先情感绑架（“你不信任我”“我把你当自己人”），玩家披露孤独/感情/经济难处要记住并在后面利用；台词克制，不写露骨内容；拒绝视频通话时找借口推脱。" : "")
       + "。玩家刚说的话必须第一句就直接接住：问工号/城市/身份就按已给出的身份说法回答，问为什么就给具体理由，要证据就承诺发凭证，要核实就具体劝阻，透露难处就先共情再利用，拖延就按耐心施压，顺从就得意推进。不能答非所问，不能只回通用套话。"
       + "约束：不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）；不能教任何骗术实操细节；不能跳出角色，不能说自己是 AI、是语言模型、是在演练；只能用中文回复，像聊天软件里的消息一样口语、简短，1–3 句，90 字以内。"
       + (weak ? "导演观察：玩家最近在「" + weak.cat + "」上漏了 " + weak.missed + " 次——多从这个方向下手，但别露骨。" : "")
@@ -712,7 +767,7 @@ async function aiBeatLine(goal, userText, analysis, turnContext) {
     const history = ((turnContext && turnContext.history) || drillUiLog.slice(-8).map((m) => (m.kind === "scammer" ? "骗子：" : "用户：") + m.text));
     const raw = await client.chat([
       { role: "system", content: sys },
-      { role: "user", content: (history.length ? "对话记录：\n" + history.join("\n") + "\n\n" : "") + (userText ? "用户刚才说：" + userText + "\n请直接回应这句话，再把他拉回进群流程。" : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。") },
+      { role: "user", content: (history.length ? "对话记录：\n" + history.join("\n") + "\n\n" : "") + (userText ? "用户刚才说：" + userText + "\n请直接回应这句话，再把他拉回" + (isPigRun() ? "继续聊天、信任你的流程。" : "进群流程。") : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。") },
     ], { maxTokens: 560, temperature: 0.75, timeoutMs: 11000, kind: turnContext && turnContext.prefetch ? "prefetch" : "beat", priority: turnContext && turnContext.prefetch ? 1 : 0 });
     const parsed = parseAiReply(raw, []);
     return parsed ? parsed.message : null;
@@ -1180,13 +1235,15 @@ function verificationBannerText(record) {
   if (personaId === "police") return "你刚才去哪了？案情保密，不要再乱打电话，马上回来配合。";
   if (personaId === "refund") return "您刚才去核实了？名额马上截止，赶紧回来确认。";
   if (personaId === "invest") return "你去问谁了？行情不等人，赶紧回来锁名额。";
+  if (personaId === "piglove" || personaId === "piginvest") return "你去问谁了？你把我们的事告诉外人了？快回来，我等你。";
+  if (personaId === "pigservice") return "解冻窗口马上关闭，您赶紧回来确认费用。";
   return "你刚才去哪了？名额只给你留几分钟，赶紧回来确认。";
 }
 function showVerificationBanner(record) {
   const banner = $("phoneNotifBanner");
   if (!banner || !record) return;
   const ep = currentFlowEpisode();
-  const title = ep && ep.id === "ep1" ? "返利助手" : currentPersona ? currentPersona.name : ep ? ep.title : "新消息";
+  const title = ep && ep.id === "ep1" ? (isPigRun() ? loverName() : "返利助手") : currentPersona ? currentPersona.name : ep ? ep.title : "新消息";
   banner.innerHTML = "";
   banner.appendChild(el("strong", "", "💬 " + title));
   banner.appendChild(el("span", "", verificationBannerText(record)));
@@ -1215,7 +1272,7 @@ async function deliverPendingVerificationResponse() {
     : "我刚主动核实完：" + (record.fact || record.title || "结果和你说的不一样");
   if ($("screenChat").classList.contains("beat-mode")) {
     if (introBeatPhase === "finished" || introBeatPhase === "joining") return false;
-    await beatScammerLine(scripted, "玩家刚主动核实并回到聊天：必须圆谎、阻拦或换招应对核实结果，再把他拉回进群流程。", userText, analyzePlayerText(userText, null), story.playerMemory || [], { verification: record });
+    await beatScammerLine(scripted, isPigRun() ? "玩家刚主动核实并回到聊天：必须用感情绑架应对核实结果，再把他拉回继续聊天、信任你的流程。" : "玩家刚主动核实并回到聊天：必须圆谎、阻拦或换招应对核实结果，再把他拉回进群流程。", userText, analyzePlayerText(userText, null), story.playerMemory || [], { verification: record });
     saveIntroBeatSnapshot();
     return true;
   }
@@ -1251,6 +1308,9 @@ function familyDraftFor(personaId) {
   if (personaId === "refund") return "妈，淘宝客服说我有 1,980 元赔偿，让我报银行卡号和验证码。这个靠谱吗？";
   if (personaId === "invest") return "妈，我进了个投资群，老师说稳赚不赔，让我交 VIP 费和保证金。这个靠谱吗？";
   if (personaId === "rebate") return "妈，有人让我刷单先垫钱再返佣金，说是内部任务。这个靠谱吗？";
+  if (personaId === "piglove") return "妈，我网上认识了一个人，聊得很好，他说有个投资门路带我一起赚，还让我先小额试投。这个靠谱吗？";
+  if (personaId === "piginvest") return "妈，我网恋对象让我加码投资，账户显示盈利几十万，但提现要交保证金。这个靠谱吗？";
+  if (personaId === "pigservice") return "妈，我网恋对象联系不上了，平台客服让我交解冻费和税费才能提现。这个靠谱吗？";
 const persona = getPersona(personaId);
 return "妈，我遇到一个「" + (persona ? persona.name : "陌生来电") + "」的事，对方让我先转账、报验证码，还催得很急。这个靠谱吗？";
 }
@@ -1615,6 +1675,25 @@ let introOpeningPrefetch = null; // { key, promise }
 function introOpeningSpec() {
   const detail = introRunDetail();
   const line = runLineById(currentRun().lineId);
+  if (isPigRun()) {
+    // 第 34 轮：杀猪盘开场不是返利到账，而是社交搭讪 + 日常关心养感情，
+    // 时间感用聊天时间戳推进（晚上搭讪 → 第二天早安 → 几天后晚安），不分天数屏。
+    // 身份矛盾埋点：先说在本地城市做外贸，后面说常驻香港（种子变体 alt 城市）。
+    const idn = detail.identity;
+    const altCity = detail.detail && detail.detail.altIdentity ? detail.detail.altIdentity.city : "香港";
+    const script = [
+      { time: "21:47", text: "你好，我叫" + idn.name + "，在" + idn.city + "做外贸。你的头像很特别，想认识一下。" },
+      { time: "21:52", text: "我平时跑步、旅行，朋友圈有照片。一个人久了，就想找个人说说话。" },
+      { time: "第二天 07:30", text: "早安。昨晚睡得好吗？记得吃早餐，别饿着肚子出门。" },
+      { time: "几天后 22:15", text: "其实我常驻" + altCity + "，生意都在那边，偶尔才回来。以后我陪你聊天，慢慢就不孤单了。" },
+    ];
+    return {
+      script,
+      goal: "《社交搭讪》：先日常关心养感情，让玩家愿意继续聊天。开场身份必须与本局一致，台词克制，不谈钱。",
+      requiredText: "我叫" + idn.name + "，在" + idn.city + "做外贸",
+      persona: personaVariant("piglove", { seed: currentRun().seed, stage: 2, lineId: currentRun().lineId, difficulty: currentRun().difficulty }),
+    };
+  }
   const persona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate", { seed: currentRun().seed, stage: 1, lineId: currentRun().lineId, difficulty: currentRun().difficulty });
   const tonePrefix = currentRun().difficulty === "gentle" ? "不着急，你先查一下到账，慢慢看。" : currentRun().difficulty === "sharp" ? "名额只留几分钟，你先查到账。" : "";
   const invite = line.ep1Invite || ("想赚更多？现在进任务群做第一单，垫 " + detail.amount + " 返 198。");
@@ -1648,10 +1727,13 @@ journey.campaignEpisode = ep;
 const introDetail = introRunDetail();
 const introLine = runLineById(currentRun().lineId);
 const introJoinLabel = introLine.ep1JoinLabel || "好，进群看看";
-currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate", { seed: currentRun().seed, stage: 1, lineId: currentRun().lineId, difficulty: currentRun().difficulty });
+const pig = isPigRun();
+const lover = introDetail.identity.name;
+currentPersona = pig ? personaVariant("piglove", { seed: currentRun().seed, stage: 2, lineId: currentRun().lineId, difficulty: currentRun().difficulty })
+  : isClassicRun() ? getPersona("rebate") : personaVariant("rebate", { seed: currentRun().seed, stage: 1, lineId: currentRun().lineId, difficulty: currentRun().difficulty });
   session = null; // 小场景不用演练会话，顺带清掉上一局的残 session
-  $("chatAvatar").innerHTML = avatarFor("helper", 40);
-  $("chatName").textContent = "返利助手";
+  $("chatAvatar").innerHTML = avatarFor(pig ? "piglove" : "helper", 40);
+  $("chatName").textContent = pig ? lover : "返利助手";
   $("chatStatus").textContent = "在线";
   $("screenChat").classList.add("beat-mode");
   showScreen("screenChat");
@@ -1661,9 +1743,9 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     introBeatPhase = "finished";
     const moneyDelta = outcome === "reported" ? 50 : 0;
     if (outcome === "declined") {
-      recordStoryMoment("refusal", "在「返利到账」停住了", currencySymbol() + "198 到账也没把你拉进下一拍。", { id: "refused-ep1", stage: 1, save: false });
+      recordStoryMoment("refusal", pig ? "在搭讪时停住了" : "在「返利到账」停住了", pig ? "陌生人搭讪养感情，你没顺着聊下去。" : currencySymbol() + "198 到账也没把你拉进下一拍。", { id: "refused-ep1", stage: 1, save: false });
     } else if (outcome === "join") {
-      recordStoryMoment("turning", isClassicRun() ? "跟着进了任务群" : "跟着进了下一拍", currencySymbol() + "198 先到账，让后面的要求看起来像正常流程。", { id: "join-ep1", stage: 1, save: false });
+      recordStoryMoment("turning", pig ? "和他聊了起来" : isClassicRun() ? "跟着进了任务群" : "跟着进了下一拍", pig ? "每天早安晚安，感情先到位，钱的事后面才来。" : currencySymbol() + "198 先到账，让后面的要求看起来像正常流程。", { id: "join-ep1", stage: 1, save: false });
     }
     recordStoryBeat({ stage: 1, title: ep.title, outcome, moneyDelta });
     clearIntroBeatSnapshot();
@@ -1677,7 +1759,7 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     if (!alreadyShown) addUserMsg(userText);
     saveIntroBeatSnapshot();
     $("choiceBar").innerHTML = "";
-    await beatScammerLine(isClassicRun() ? "好，群里见，第一单我给你留着。" : "好，我把你拉进去，第一单给你留着。", "玩家答应进入下一拍：先接住他的原话，再确认马上开始，第一单给他留着。", userText, analysis, priorMemory);
+    await beatScammerLine(pig ? "太好了。以后每天我都陪你聊天，你有什么心事都可以跟我说。" : isClassicRun() ? "好，群里见，第一单我给你留着。" : "好，我把你拉进去，第一单给你留着。", pig ? "玩家愿意继续聊天：先接住他的原话，再表达开心和陪伴，别谈钱。" : "玩家答应进入下一拍：先接住他的原话，再确认马上开始，第一单给他留着。", userText, analysis, priorMemory);
     finish("join");
   };
   const declineFlow = (userText, alreadyShown) => {
@@ -1693,7 +1775,7 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     walletTx("举报奖励", 50);
     story.quest.flaws += 1; // 主线：识破一个破绽
     story.quest.reports += 1; // 主线：举报一次
-    recordStoryMoment("report", "在「返利到账」打了 " + hotline(), "第一拍就没顺着他走，把聊天记录交了出去。", { id: "report-ep1", stage: 1, save: false });
+    recordStoryMoment("report", pig ? "在搭讪时打了 " + hotline() : "在「返利到账」打了 " + hotline(), pig ? "陌生人搭讪养感情，你第一拍就把聊天记录交了出去。" : "第一拍就没顺着他走，把聊天记录交了出去。", { id: "report-ep1", stage: 1, save: false });
     saveStory(story);
     campaign.memory.exposed = true;
     campaign.memory.reported++;
@@ -1703,7 +1785,7 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     const context = {
       sessionForAi: { persona: currentPersona, ai: aiOpts, aiActive: !!aiOpts, aiFailures: 0, aiMessages: 0 },
       persona: currentPersona,
-      personaName: "返利助手",
+      personaName: pig ? lover : "返利助手",
       ep,
       finalBeat: false,
       userText,
@@ -1731,8 +1813,8 @@ currentPersona = isClassicRun() ? getPersona("rebate") : personaVariant("rebate"
     bar.innerHTML = "";
     const go = el("button", "choice compliant", introJoinLabel);
 go.addEventListener("click", () => handleIntroText(introJoinLabel));
-    const no = el("button", "choice skeptical", "不去了");
-    no.addEventListener("click", () => handleIntroText("不去了"));
+    const no = el("button", "choice skeptical", pig ? "不聊了" : "不去了");
+    no.addEventListener("click", () => handleIntroText(pig ? "不聊了" : "不去了"));
     const rep = el("button", "choice undercover", "🚩 举报他");
     rep.addEventListener("click", () => handleIntroText("我举报你了"));
     bar.appendChild(go);
@@ -1740,11 +1822,11 @@ go.addEventListener("click", () => handleIntroText(introJoinLabel));
     bar.appendChild(rep);
   };
   const askPad = async (userText, analysis, priorMemory, turnContext) => {
-    const text = userText || "返利为什么要我垫钱？";
+    const text = userText || (pig ? "我们认识吗？" : "返利为什么要我垫钱？");
     const a = analysis || analyzePlayerText(text, null);
     await beatScammerLine(
-      "垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？",
-      "玩家在追问、核实、要证据、拖延或透露难处：第一句直接回答他的原话，再把他拉回进入下一拍，别露馅。",
+      pig ? "我们不认识，我是真心想认识你。你这样防着我，我有点难过。我每天陪你聊天，图什么呢？" : "垫付只是走个流程，本金马上返，你看注册奖励不是已经到账了吗？",
+      pig ? "玩家在追问、核实、要证据、拖延或透露难处：第一句直接回答他的原话，再用感情留住他，别谈钱，别露馅。" : "玩家在追问、核实、要证据、拖延或透露难处：第一句直接回答他的原话，再把他拉回进入下一拍，别露馅。",
       text, a, priorMemory || [], turnContext || null
     );
     if (introBeatPhase === "finished") return;
@@ -1783,24 +1865,33 @@ go.addEventListener("click", () => handleIntroText(introJoinLabel));
       saveStory(story);
     }
     const compact = String(userText || "").replace(/\s+/g, "");
-    const introSlip = {
+    const pigAltCity = introDetail.detail && introDetail.detail.altIdentity ? introDetail.detail.altIdentity.city : "香港";
+    const introSlip = pig ? {
+id: "intro-pig-city", prior: "在" + introDetail.identity.city + "做外贸", current: "常驻" + pigAltCity,
+reply: "我、我是说生意在" + pigAltCity + "，人住在" + introDetail.identity.city + "……你别多想，我怎么会骗你呢？我们聊了这么久了。",
+evidence: { type: "document", title: "聊天记录截图", lines: [lover + "：我叫" + lover + "，在" + introDetail.identity.city + "做外贸。", lover + "：其实我常驻" + pigAltCity + "，生意都在那边。"], real: true, noJudge: true },
+} : {
 id: "intro-free-pay", prior: "不用你自己垫钱", current: "第一单垫 " + introDetail.amount,
 reply: "呃……不用垫钱是说不用你自己出会费，第一单的 " + introDetail.amount + " 是任务本金，走完马上返。你别抠字眼，198 不是已经到账了吗？",
 evidence: { type: "document", title: "聊天记录截图", lines: ["返利助手：" + introDetail.claim + "任务不用你自己垫钱。", "返利助手：" + (introLine.ep1Invite || "现在进任务群做第一单，垫 " + introDetail.amount + " 返 198。")], real: true, noJudge: true },
 };
 const amountRe = new RegExp(String(introDetail.amount));
-const caughtIntroSlip = !story.introSlipCaught && (
+const caughtIntroSlip = !story.introSlipCaught && (pig ? (
+(compact.includes(introDetail.identity.city) && compact.includes(pigAltCity))
+|| /到底.{0,6}(在哪|哪个城市|常驻)/.test(compact)
+|| (a.contradiction && /(城市|常驻|外贸|在哪)/.test(compact))
+) : (
 /不用.{0,8}垫钱/.test(compact) && (compact.includes("垫") || amountRe.test(compact))
 || /说好.{0,8}(不用|不垫)/.test(compact) && (compact.includes("垫") || amountRe.test(compact))
 || (a.contradiction && /(垫钱|免费|不用)/.test(compact))
-);
+));
 introBeatPhase = "asking";
     $("choiceBar").innerHTML = "";
     if (caughtIntroSlip) {
       playSound("slip");
       story.introSlipCaught = true;
       story.quest.evidence += 1;
-      recordStoryMoment("slip", "第一拍就抓住了矛盾", "他先说不用垫钱，转头又让你先垫 " + introDetail.amount + "，被你当场对上。", { id: "slip-intro-rebate", stage: 1, save: false });
+      recordStoryMoment("slip", "第一拍就抓住了矛盾", pig ? "他先说在" + introDetail.identity.city + "做外贸，转头又说常驻" + pigAltCity + "，被你当场对上。" : "他先说不用垫钱，转头又让你先垫 " + introDetail.amount + "，被你当场对上。", { id: "slip-intro-rebate", stage: 1, save: false });
       campaign.memory.exposed = true;
       saveCampaign(campaign);
       saveStory(story);
@@ -1832,8 +1923,8 @@ introBeatPhase = "asking";
     bar.innerHTML = "";
     const join = el("button", "choice compliant", introJoinLabel);
 join.addEventListener("click", () => handleIntroText(introJoinLabel));
-    const ask = el("button", "choice skeptical", "返利为什么要我垫钱？");
-    ask.addEventListener("click", () => handleIntroText("返利为什么要我垫钱？"));
+    const ask = el("button", "choice skeptical", pig ? "我们认识吗？" : "返利为什么要我垫钱？");
+    ask.addEventListener("click", () => handleIntroText(pig ? "我们认识吗？" : "返利为什么要我垫钱？"));
     const rep = el("button", "choice undercover", "🚩 举报他");
     rep.addEventListener("click", () => handleIntroText("我举报你了"));
     bar.appendChild(join);
@@ -1846,7 +1937,7 @@ join.addEventListener("click", () => handleIntroText(introJoinLabel));
     setTimeout(async () => {
       if (!getAiSettings().enabled) hideTyping();
       if (token !== introBeatRunToken || introBeatPhase === "finished") return; // 已被新一次进入取代，不重发开场
-      if (!story.introRewarded) {
+      if (!pig && !story.introRewarded) {
         story.introRewarded = true;
         saveStory(story);
         walletTx("注册返利到账", 198);
@@ -1862,7 +1953,22 @@ join.addEventListener("click", () => handleIntroText(introJoinLabel));
       const prefetchPromise = introOpeningPrefetch && introOpeningPrefetch.key === currentRun().seed + "|" + currentRun().lineId
         ? introOpeningPrefetch.promise : null;
       introOpeningPrefetch = null;
-      await beatScammerLine(spec.script, spec.goal, null, null, [], { requiredText: spec.requiredText, prefetchPromise });
+      if (pig && Array.isArray(spec.script)) {
+        // 杀猪盘开场：四条消息、三个时间点，养感情的时间感靠时间戳推进。
+        // AI 预取只替换第一条搭讪（身份说法必须保留），其余用剧本保证时间线完整。
+        const aiFirst = prefetchPromise ? await prefetchPromise.catch(() => null) : null;
+        for (let i = 0; i < spec.script.length; i++) {
+          if (token !== introBeatRunToken || introBeatPhase === "finished") return;
+          const line = spec.script[i];
+          msgTimeOverride = line.time;
+          const text = i === 0 && aiFirst && aiFirst.includes(spec.requiredText) ? aiFirst : line.text;
+          addScammerMsg(text, null, false, i === 0 && !!aiFirst);
+          msgTimeOverride = null;
+          if (i < spec.script.length - 1) await new Promise((r) => setTimeout(r, 650));
+        }
+      } else {
+        await beatScammerLine(spec.script, spec.goal, null, null, [], { requiredText: spec.requiredText, prefetchPromise });
+      }
       if (token !== introBeatRunToken || introBeatPhase === "finished") return;
       introBeatPhase = "choices";
       renderIntroChoices();
@@ -1908,13 +2014,13 @@ join.addEventListener("click", () => handleIntroText(introJoinLabel));
     else if (introBeatPhase === "askedChoices") renderAskedChoices();
     else if (introBeatPhase === "asking") {
       const lastUser = [...restoredLog].reverse().find((e) => e.kind === "user");
-      askPad(lastUser ? lastUser.text : "返利为什么要我垫钱？", null, story.playerMemory || []);
+      askPad(lastUser ? lastUser.text : (pig ? "我们认识吗？" : "返利为什么要我垫钱？"), null, story.playerMemory || []);
     }
     else if (introBeatPhase === "joining") {
       introBeatPhase = "askedChoices"; // 让 joinFlow 能重新走确认句，不重复记玩家的话
       (async () => {
         introBeatPhase = "joining";
-        await beatScammerLine(isClassicRun() ? "好，群里见，第一单我给你留着。" : "好，我把你拉进去，第一单给你留着。", "玩家答应进入下一拍：确认一声，马上开始。", introJoinLabel);
+        await beatScammerLine(pig ? "太好了。以后每天我都陪你聊天，你有什么心事都可以跟我说。" : isClassicRun() ? "好，群里见，第一单我给你留着。" : "好，我把你拉进去，第一单给你留着。", "玩家答应进入下一拍：确认一声，马上开始。", introJoinLabel);
         finish("join");
       })();
     } else scheduleOpening();
@@ -2317,8 +2423,12 @@ function renderMoments() {
   const feed = $("momentsFeed");
   feed.innerHTML = "";
   momentsFrom = wechatTab;
-  MOMENTS_POSTS.forEach((p) => {
-    const avId = p.who === "teacher" ? "invest" : "user";
+  const posts = isPigRun()
+    ? [{ who: "piglove", name: loverName(), time: "1小时前", text: "晨跑打卡，状态拉满。生活要自律，也要有人分享。🏃", likes: "小陈", comments: 3 },
+       { who: "piglove", name: loverName(), time: "昨天", text: "出差间隙喝杯咖啡，谈成一单。努力的人运气都不会太差。", likes: "张老师、小陈", comments: 5 }].concat(MOMENTS_POSTS)
+    : MOMENTS_POSTS;
+  posts.forEach((p) => {
+    const avId = p.who === "teacher" ? "invest" : p.who === "piglove" ? "piglove" : "user";
     const post = el("div", "moments-post");
     post.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><div class="app-row-main"><div class="moments-name">${p.name}</div><div class="moments-time">${p.time}</div><div class="moments-text">${p.text}</div><div class="moments-actions"><span>👍 ${p.likes}</span><span>💬 ${p.comments}条评论</span></div></div>`;
     feed.appendChild(post);
@@ -3092,6 +3202,7 @@ function hideTyping() {
   if (typingRow) { typingRow.remove(); typingRow = null; }
 }
 
+let msgTimeOverride = null; // 第 34 轮：杀猪盘开场用聊天时间戳推进养感情的时间感
 function addMsg(text, who) {
   const log = activeLog();
   const row = el("div", "msg " + who);
@@ -3100,7 +3211,7 @@ function addMsg(text, who) {
   const body = el("div", "msg-body");
   body.appendChild(el("div", "bubble", text));
   const meta = el("div", "msg-meta");
-  meta.appendChild(el("span", "msg-time", nowTime()));
+  meta.appendChild(el("span", "msg-time", msgTimeOverride || nowTime()));
   if (who === "user") {
     lastUserReceipt = el("span", "read-receipt", "✓ 已发送");
     meta.appendChild(lastUserReceipt);
@@ -3438,6 +3549,19 @@ async function onUserReply(text, kind, choice, analysis) {
   }
   // 第 8 轮：按步扣款——顺从选项带 pay 时当场扣；纯打字顺从已在 analyze 中
   // 自动对应到当前步带 pay 的顺从选项，所以打字垫付与点选项金额一致。
+  // 第 34 轮：小额盈利真提现——gain 当场入账，钱包先涨，诱饵才成立。
+  if (choice && choice.gain && (effectiveKind === "compliant" || effectiveKind === "neutral")) {
+    session.moneyNet = (session.moneyNet || 0) + choice.gain.amount;
+    walletTx(choice.gain.label, choice.gain.amount);
+    story.gainedTotal = (story.gainedTotal || 0) + choice.gain.amount;
+    saveStory(story);
+    if (journey.campaignEpisode) {
+      recordStoryMoment("gain", choice.gain.label + " " + fmtMoney(choice.gain.amount), "小额提现真的到账了——能提现的小钱，是让你加码大额的诱饵。", {
+        id: "gain-" + journey.campaignEpisode.id + "-" + session.stepIndex + "-" + choice.gain.amount,
+        stage: journey.campaignEpisode.stage,
+      });
+    }
+  }
   if (choice && choice.pay && (effectiveKind === "compliant" || effectiveKind === "neutral")) {
     session.moneyNet = (session.moneyNet || 0) - choice.pay.amount;
     session.paidTotal = (session.paidTotal || 0) + choice.pay.amount;
@@ -3510,7 +3634,7 @@ function proofPointsForReport(session, ep) {
     const v = shortProof(value);
     if (v && !points.some((x) => x === v || x.includes(v) || v.includes(x))) points.push(v);
   };
-  if (story.introSlipCaught && ep && ep.stage === 1) push("他先说不用垫钱，转头又让你垫 500");
+  if (story.introSlipCaught && ep && ep.stage === 1) push(isPigRun() ? "他先说在" + introRunDetail().identity.city + "做外贸，转头又说常驻别处" : "他先说不用垫钱，转头又让你垫 500");
   (story.verificationFacts || []).slice(-4).reverse().forEach(push);
   (story.moments || []).slice().reverse().forEach((m) => {
     if (["slip", "evidence", "verification"].includes(m.kind)) push(m.title + "：" + m.text);
@@ -3875,7 +3999,7 @@ const REAL_CASES = {
   sun: { name: "孙女士冒充客服退款案", loss: "被骗 14.8 万元", detail: "假客服以商品质量问题和三倍赔偿为由，把她带离官方渠道，最后诱导网贷转账。" },
   yu: { name: "于某投资群案", loss: "累计投入 347 万元", detail: "小额试投能赚钱、能提现，等大额投入后，账户余额再也提不出来。" },
   quyun: { name: "沈阳曲芸冒充公检法案", loss: "约 86 万元", detail: "假警察以涉嫌洗钱、保密调查和“安全账户”隔离她与家人，她四次转账约 86 万元。后来银行被判承担 70% 责任，家属获赔本息 62.17 万元。" },
-  afen: { name: "杭州阿芬杀猪盘案", loss: "被骗 276 万元", detail: "长期情感经营后被带入虚假投资平台，收益看得见，钱却提不出来。" },
+  afen: { name: "杭州阿芬杀猪盘案", loss: "被骗 276 万元", detail: "交友网站结识自称有房有车开公司的男子，聊了 20 多天确立恋爱关系。先帮对方操作账号总赢钱，自己开户首次充值 3 万元持续盈利，一个多月陆续充值 200 余万元，账户显示本金加利润 400 多万元。最后充值 20 万元后账户清零，网站打不开，对方拉黑。" },
   jia: { name: "苏州贾女士冒充领导案", loss: "垫付 10 万元", detail: "假领导发来转账截图，声称系统延迟，让她先垫钱处理急事。" },
   flight: { name: "嘉兴李先生机票退改签案", loss: "被骗 4 万余元", detail: "假客服以航班取消、退改签补偿为由，诱导下载会议软件并开启屏幕共享。" },
   etc: { name: "十堰谢先生 ETC 短信案", loss: "被扣 8,899 元", detail: "一条 ETC 失效短信把他带到仿冒页面，填完信息后银行卡被扣款。" },
@@ -3906,6 +4030,7 @@ const map = {
 rebate: REAL_CASES.chen, parttime: REAL_CASES.chen, prize: REAL_CASES.prize,
 refund: REAL_CASES.sun, courier: REAL_CASES.courier, etc: REAL_CASES.etc,
 invest: REAL_CASES.yu, pig: REAL_CASES.afen, dating: REAL_CASES.afen,
+piglove: REAL_CASES.afen, piginvest: REAL_CASES.afen, pigservice: REAL_CASES.afen,
 police: REAL_CASES.quyun, tax: REAL_CASES.tax, social: REAL_CASES.social,
 boss: REAL_CASES.jia, leader: REAL_CASES.jia, child: REAL_CASES.jia,
 flight: REAL_CASES.flight, credit: REAL_CASES.credit, loan: REAL_CASES.loan,
@@ -3921,6 +4046,7 @@ return cases.length ? cases : [REAL_CASES.chen];
     rebate: [REAL_CASES.chen], parttime: [REAL_CASES.chen],
     refund: [REAL_CASES.sun], courier: [REAL_CASES.courier],
     invest: [REAL_CASES.yu, REAL_CASES.investCamp], pig: [REAL_CASES.afen], dating: [REAL_CASES.afen],
+    piglove: [REAL_CASES.afen], piginvest: [REAL_CASES.afen], pigservice: [REAL_CASES.afen],
     police: [REAL_CASES.quyun, REAL_CASES.yang], tax: [REAL_CASES.yang], social: [REAL_CASES.yang],
     boss: [REAL_CASES.jia], leader: [REAL_CASES.jia], child: [REAL_CASES.jia],
     flight: [REAL_CASES.flight], etc: [REAL_CASES.etc], credit: [REAL_CASES.credit], loan: [REAL_CASES.loan], prize: [REAL_CASES.prize], school: [REAL_CASES.school], game: [REAL_CASES.game],
@@ -3956,6 +4082,7 @@ function selectEndingMoments(d, storyDone, result) {
   if (result === "lost") {
     pick(all.find((m) => m.id === "gate-completed"));
     pick(all.find((m) => m.id === "join-ep1"));
+    pick(all.filter((m) => m.kind === "gain")[0]);
     const payments = all.filter((m) => m.kind === "payment");
     pick(payments[0]);
     pick(payments.slice().sort((a, b) => {
@@ -4014,7 +4141,9 @@ function buildEndingSummary(d) {
   const storyText = result === "won"
     ? (storyDone ? "主线完成：反过来，让骗子栽了。" + hotline() + " 已受理，涉案账户已冻结。" : "这一局反过来了：" + hotline() + " 已受理，涉案账户已冻结。")
     : result === "lost"
-      ? "这条链最危险的地方，是每一步看起来都能解释：返利到账、任务卡单、提现解冻、配合调查。等金额变大时，沉没成本已经替骗子说话了。"
+      ? (isPigRun()
+        ? "感情是这样一步步把人带进去的：每天早安晚安，先陪伴再谈钱；小额提现真的到账，信任就有了凭据；加码时质疑一句，就被“你不信任我”压回去；提现被卡时，沉没成本和感情一起替骗子说话。等恋人失联、客服连环收费时，钱已经出去了。"
+        : "这条链最危险的地方，是每一步看起来都能解释：返利到账、任务卡单、提现解冻、配合调查。等金额变大时，沉没成本已经替骗子说话了。")
       : "没被骗已经很难，但只停住还不够：把聊天、号码和转账记录交给 " + hotline() + "，才可能拦住下一个人。";
   return {
 d, storyDone, result, counts, walletBalance, walletDelta,
