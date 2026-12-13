@@ -5,24 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>呃唔到我</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <!-- 注册入口页：看起来像游戏自己的正常注册（在手机模拟器之外，第一眼就是它） -->
-<div class="reg-gate" id="regGate">
-  <div class="gate-card">
-    <button class="gate-close" id="gateClose" aria-label="退出注册">✕</button>
-    <div class="gate-brand"><span class="app-logo" id="gateLogo"></span>呃唔到我</div>
+<div class="reg-gate" id="regGate" data-step="1">
+  <div class="gate-ambient" aria-hidden="true"><span></span><span></span><span></span></div>
+  <main class="gate-card" id="gateCard" data-step="1">
+    <button type="button" class="gate-close" id="gateClose" aria-label="退出注册">✕</button>
+    <div class="gate-brand"><span class="gate-logo"><span class="app-logo" id="gateLogo"></span></span><span>呃唔到我</span></div>
     <h1 class="gate-title">注册账号，领取新手奖励</h1>
-    <div class="gate-progress"><span id="gateProgressText">第 1 步 / 共 6 步</span><div class="progress-track"><div class="progress-fill" id="gateProgressFill"></div></div></div>
-    <div class="gate-body">
-      <div id="gateFields"></div>
-      <button class="btn primary big gate-next" id="gateNextBtn">继续 →</button>
+    <div class="gate-progress">
+      <div class="gate-progress-meta"><span id="gateProgressText">第 1 步 / 共 6 步</span><span class="gate-progress-count" id="gateProgressCount">1 / 6</span></div>
+      <div class="gate-segments" id="gateSegments" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="gateProgressFill"></div></div>
     </div>
-  </div>
+    <form class="gate-body" id="gateForm" novalidate>
+      <div id="gateFields"></div>
+      <button type="submit" class="btn primary big gate-next" id="gateNextBtn">继续 →</button>
+    </form>
+  </main>
 </div>
 
 <div class="page">
+  <!-- 桌面端品牌氛围：左品牌 / 中手机 / 右主线，像产品落地页；窄屏只剩手机 -->
+  <aside class="brand-side brand-left">
+    <div class="brand-mark"><span class="app-logo brand-logo" id="brandLogo"></span><span class="brand-name">呃唔到我</span></div>
+    <p class="brand-tagline">这个 Agent 的工作，<br>就是骗你。</p>
+    <p class="brand-sub">AI 扮演骗子，在一部模拟手机里对你下套。先被骗一次，再反过来让他栽了。</p>
+    <div class="brand-points"><span>AI 骗子现场发挥</span><span>主动核实有后果</span><span>真实案件原型</span></div>
+  </aside>
+
+  <div class="stage">
   <header class="page-head">
     <div class="app-name"><span class="app-logo" id="appLogo"></span>呃唔到我</div>
     <div class="page-credit">智赋香江 AI 智能体应用大赛参赛作品</div>
@@ -58,7 +72,7 @@
         </div>
         <div class="home-wallet" id="homeWalletChip">💰 ¥12,800</div>
         <div class="home-quest" id="homeQuest">
-          <div class="quest-label">🎯 主线任务</div>
+          <div class="quest-topline"><span class="quest-label">🎯 主线任务</span><span class="quest-go" aria-hidden="true">›</span></div>
           <div class="quest-title">反过来，让骗子栽了</div>
           <div class="quest-progress" id="questProgress"></div>
           <div class="quest-status" id="questStatus"></div>
@@ -83,6 +97,10 @@
           <div id="wechatChat" class="hidden">
             <div class="wechat-chat-head"><button class="icon-btn" id="wechatChatBack">‹</button><span id="wechatChatTitle"></span><span class="order-header-space"></span></div>
             <div class="chat-log wechat-chat-log" id="wechatChatLog"></div>
+            <div class="wechat-input-bar">
+              <input id="wechatFreeInput" type="text" placeholder="发消息…" maxlength="240" autocomplete="off" enterkeyhint="send">
+              <button id="wechatSendBtn" class="btn primary" disabled>发送</button>
+            </div>
           </div>
           <div id="wechatContactsList" class="hidden"></div>
           <div id="wechatDiscover" class="hidden">
@@ -122,16 +140,49 @@
         </div>
       </section>
 
-      <!-- 0c. 电话 -->
+      <!-- 0c. 电话：常用号码 + 拨号盘 + 最近通话 -->
       <section id="screenPhoneApp" class="screen hidden">
         <div class="sub-header"><button class="icon-btn app-back">‹</button><span>电话</span><span class="order-header-space"></span></div>
-        <div class="sub-scroll"><div id="phoneLogList"></div><div id="phoneDetail" class="phone-detail hidden"></div></div>
+        <div class="sub-scroll phone-scroll">
+          <div class="phone-section-title">常用号码</div>
+          <div id="phoneContactList"></div>
+          <div class="phone-dialer">
+            <div class="phone-dial-display" id="phoneDialDisplay">输入号码</div>
+            <div class="phone-keypad" id="phoneKeypad"></div>
+            <div class="phone-dial-actions">
+              <button class="phone-call-btn" id="phoneDialCallBtn" aria-label="拨打">☎</button>
+              <button class="phone-delete-btn" id="phoneDialDeleteBtn" aria-label="删除一位">⌫</button>
+            </div>
+          </div>
+          <div class="phone-section-title">最近通话</div>
+          <div id="phoneLogList"></div>
+          <div id="phoneDetail" class="phone-detail hidden"></div>
+        </div>
+      </section>
+
+      <!-- 0c2. 去电：拨打官方号码或对方提供的专线 -->
+      <section id="screenVerifyCall" class="screen call-screen verify-call-screen hidden">
+        <div class="verify-call-wrap">
+          <div class="call-avatar-ring"><span class="avatar-slot big verify-call-avatar" id="verifyCallAvatar">☎</span></div>
+          <div class="call-name" id="verifyCallName"></div>
+          <div class="call-number" id="verifyCallNumber"></div>
+          <div class="call-incoming" id="verifyCallStatus">正在呼叫…</div>
+          <div class="verify-call-transcript" id="verifyCallTranscript"></div>
+          <div class="verify-call-questions" id="verifyCallQuestions"></div>
+          <div class="verify-call-actions">
+            <button class="call-btn decline" id="verifyCallHangupBtn"><span class="call-btn-ic">✕</span><span>挂断</span></button>
+            <button class="btn ghost verify-return-btn hidden" id="verifyCallReturnBtn">回到聊天</button>
+          </div>
+        </div>
       </section>
 
       <!-- 0d. 淘宝 -->
       <section id="screenTaobaoApp" class="screen hidden">
         <div class="sub-header"><button class="icon-btn app-back">‹</button><span>淘宝</span><span class="order-header-space"></span></div>
-        <div class="sub-scroll"><div id="taobaoOrderList"></div><div id="taobaoDetail" class="taobao-detail hidden"></div></div>
+        <div class="sub-scroll">
+          <div class="taobao-search"><input id="taobaoSearchInput" type="text" placeholder="搜索订单、退款记录" maxlength="40" autocomplete="off"><button class="btn primary" id="taobaoSearchBtn">搜索</button></div>
+          <div id="taobaoOrderList"></div><div id="taobaoDetail" class="taobao-detail hidden"></div>
+        </div>
       </section>
 
       <!-- 0e. 银行 -->
@@ -143,6 +194,8 @@
             <div class="bank-balance" id="bankBalance">¥12,800</div>
             <div class="bank-impact hidden" id="bankImpact"></div>
           </div>
+          <button class="bank-alert hidden" id="bankAlert"></button>
+          <div class="bank-detail hidden" id="bankDetail"></div>
           <div class="bank-tx-title">交易记录</div>
           <div id="bankTxList"></div>
         </div>
@@ -171,16 +224,17 @@
           <div class="order-info">
             <div class="order-goods">浅灰色加绒外套 · 男款</div>
             <div class="order-meta">订单号 4821 20261203 · 实付款 ¥899.00</div>
-            <div class="order-status"><span class="status-chip bad">退款被拒绝</span><span class="order-amount">退款金额 ¥1,980.00</span></div>
+            <div class="order-status"><span class="status-chip">已签收</span><span class="order-amount">无退款记录</span></div>
           </div>
         </div>
         <div class="order-timeline" id="orderTimeline"></div>
         <div class="order-actions">
           <button class="btn primary big" id="orderContactBtn">联系客服</button>
-          <button class="btn ghost" id="orderDetailBtn">查看退款详情</button>
+          <button class="btn ghost" id="orderDetailBtn">查看订单详情</button>
+          <button class="btn ghost" id="orderVerifyBtn">核对平台退款记录</button>
         </div>
         <div class="sheet hidden" id="orderDetailSheet">
-          <div class="sheet-title">退款详情<button class="icon-btn" id="orderDetailClose">✕</button></div>
+          <div class="sheet-title">订单详情<button class="icon-btn" id="orderDetailClose">✕</button></div>
           <div class="sheet-body" id="orderDetailBody"></div>
         </div>
       </section>
@@ -196,25 +250,58 @@
         <div class="input-bar" id="inputBar">
           <div class="choice-bar" id="choiceBar"></div>
           <div class="free-row">
-            <input id="freeInput" type="text" placeholder="输入回复…" maxlength="120">
-            <button id="sendBtn" class="btn primary">发送</button>
+            <input id="freeInput" type="text" placeholder="直接打字回他…" maxlength="240" autocomplete="off" enterkeyhint="send">
+            <button id="sendBtn" class="btn primary" disabled>发送</button>
           </div>
         </div>
       </section>
 
-      <!-- 5. 复盘报告 -->
+      <!-- 5. 结局结算：反杀结果 / 关键时刻 / 真实案例 / 可分享战绩 -->
       <section id="screenEnding" class="screen hidden">
-        <div class="ending-wrap">
-          <div class="ending-icon" id="endingIcon"></div>
-          <h2 class="ending-title" id="endingTitle"></h2>
-          <p class="ending-money" id="endingMoney"></p>
-          <p class="ending-story" id="endingStory"></p>
-          <p class="ending-note">拿不准，就打 96110。</p>
-          <div class="ending-actions">
-            <button id="endingHomeBtn" class="btn primary big">回到桌面 →</button>
-            <button id="endingChallengeBtn" class="btn">🔗 考考朋友</button>
-            <button id="endingAgainBtn" class="btn hidden">🔁 再打一次故事</button>
+        <div class="ending-wrap" id="endingWrap">
+          <div class="ending-hero" id="endingHero">
+            <div class="ending-kicker" id="endingKicker">呃唔到我 · 本局结算</div>
+            <div class="ending-icon" id="endingIcon" aria-hidden="true"></div>
+            <h2 class="ending-title" id="endingTitle"></h2>
+            <p class="ending-subtitle" id="endingSubtitle"></p>
+            <div class="ending-wallet">
+              <span>钱包余额</span>
+              <strong id="endingWallet"></strong>
+              <small id="endingWalletDelta"></small>
+            </div>
+            <p class="ending-money" id="endingMoney"></p>
           </div>
+
+          <div class="ending-stats" id="endingStats" aria-label="本局关键数据"></div>
+
+          <section class="ending-panel">
+            <div class="ending-panel-head"><span id="endingMomentsTitle">你抓到的关键时刻</span><small>来自这一局的真实记录</small></div>
+            <ol class="ending-moments" id="endingMoments"></ol>
+            <p class="ending-story" id="endingStory"></p>
+          </section>
+
+          <section class="ending-panel ending-case-panel">
+            <div class="ending-panel-head"><span>这不是编的</span><small>真实案件原型</small></div>
+            <div class="ending-cases" id="endingCases"></div>
+          </section>
+
+          <div class="ending-cta">
+            <strong>拿不准，就打 96110。</strong>
+            <span>先停下，再核实。已经转账的，立刻打 110，并保留聊天与转账记录。</span>
+          </div>
+
+          <div class="ending-share-preview hidden" id="endingSharePreview">
+            <img id="endingShareImg" alt="已生成的战绩分享图预览">
+            <span>分享图已在本机生成，不会上传你的游玩数据。</span>
+          </div>
+          <div class="ending-actions">
+            <button id="endingShareBtn" class="btn primary big">生成分享图</button>
+            <button id="endingCopyBtn" class="btn ghost">复制战绩文案</button>
+            <button id="endingAgainBtn" class="btn hidden">🔁 再打一次</button>
+            <button id="endingChallengeBtn" class="btn ghost">🔗 考考朋友</button>
+            <button id="endingHomeBtn" class="btn ghost">回到桌面</button>
+          </div>
+          <div id="endingShareNote" class="challenge-note hidden" role="status"></div>
           <div id="challengeNote" class="challenge-note hidden"></div>
         </div>
       </section>
@@ -229,6 +316,7 @@
               <div class="ios-group-title">演练</div>
               <div class="ios-card">
                 <label class="ios-row"><span class="ios-row-label">✨ AI 模式<span class="ios-row-sub">让真 AI 扮演骗子</span></span><input type="checkbox" id="aiToggle" class="ios-switch"></label>
+                <label class="ios-row"><span class="ios-row-label">🔊 声音<span class="ios-row-sub">消息、来电与反杀音效</span></span><input type="checkbox" id="soundToggleSwitch" class="ios-switch" checked></label>
               </div>
               <div class="ios-group-foot" id="aiSettings"><div class="ai-note">AI 由游戏专用 API 提供，无需填写。</div><div id="aiStatus" class="ai-status"></div></div>
             </div>
@@ -242,22 +330,51 @@
         </div>
       </div>
 
+      <div class="report-quest-toast hidden" id="reportQuestToast" role="status" aria-live="polite">
+        <div class="report-quest-top"><span>🎯 主线任务</span><strong id="reportQuestState">举报已提交</strong></div>
+        <div class="report-quest-title">反过来，让骗子栽了</div>
+        <div class="report-quest-track"><span id="reportQuestFill"></span></div>
+        <div class="report-quest-progress" id="reportQuestProgress"></div>
+      </div>
+      <button class="phone-notif-banner hidden" id="phoneNotifBanner"></button>
       <div class="home-indicator"></div>
     </div>
   </div>
+  </div><!-- /.stage -->
+
+  <aside class="brand-side brand-right">
+    <div class="brand-quest">
+      <div class="brand-quest-label">🎯 主线任务</div>
+      <div class="brand-quest-title">反过来，让骗子栽了</div>
+      <p class="brand-quest-sub">拖住他、套出他的话、抓住前后矛盾、主动打官方电话核实，最后把他举报。</p>
+      <div class="brand-quest-stats"><span>破绽</span><span>证据</span><span>核实</span><span>拖住</span><span>举报</span></div>
+    </div>
+    <div class="brand-hotline">
+      <strong>拿不准，就打 96110。</strong>
+      <span>反诈专线 · 先停下，再核实</span>
+    </div>
+    <div class="brand-credit">智赋香江 AI 智能体应用大赛参赛作品</div>
+  </aside>
 </div>
+
+<!-- 页面层声音开关（桌面端角落；手机全屏时用手机内设置里的开关） -->
+<button type="button" id="soundToggle" class="sound-toggle" aria-label="声音开关" aria-pressed="true" title="声音开关">🔊</button>
 
 <!-- 注册结束后的声明弹窗（整局只出现一次，盖在页面之上） -->
 <div class="popup-overlay hidden" id="popupOverlay">
-  <div class="popup-card">
-    <div class="popup-icon" id="popupIcon">🛡</div>
+  <div class="popup-card" id="popupCard" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
+    <div class="popup-burst" aria-hidden="true"></div>
+    <div class="popup-icon" id="popupIcon">✓</div>
+    <div class="popup-kicker" id="popupKicker"></div>
     <div class="popup-title" id="popupTitle"></div>
+    <div class="popup-metric" id="popupMetric"></div>
     <div class="popup-text" id="popupText"></div>
-    <button class="btn primary big" id="popupBtn">知道了</button>
+    <div class="popup-disclosure" id="popupDisclosure"></div>
+    <button class="btn primary big" id="popupBtn">进入手机 →</button>
   </div>
 </div>
 
-<script src="engine.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="engine.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

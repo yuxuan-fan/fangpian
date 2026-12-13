@@ -12,11 +12,1167 @@ const COMPLIANT_KEYWORDS = [
   "垫付", "充值", "扫码", "点链接", "下载",
 ];
 
+// ---------- 第 20 轮：自由输入意图、跨节拍记忆、骗子状态 ----------
+// 玩家打字不再只是被粗分成“质疑/顺从/中立”后套用选项推进：先识别他到底在
+// 提问、核实、要证据、拖延、拒绝、顺从、透露信息还是明确举报，再决定骗子
+// 是当场回答、施压、让步、推进剧情还是结束当前节拍。选项仍是快捷建议，
+// 但纯打字也能完成拒绝、核实、举报等关键转折。
+function normalizePlayerText(text) {
+  return String(text || "").toLowerCase().replace(/[\s，。！？!?、；;：:,.·…—\-_“”"'‘’（）()【】\[\]🚩🕵️]/g, "");
+}
+function scrubPlayerQuote(text) {
+  return String(text || "")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "•••")
+    .replace(/\d[\d\s-]{4,}\d/g, "•••")
+    .trim()
+    .slice(0, 90);
+}
+function playerDisclosureTags(text) {
+  const t = String(text || "");
+  const tags = [];
+  if (/工资|没钱|房租|贷款|欠钱|欠款|收入|存款|学费|生活费|手头紧|经济困难/.test(t)) tags.push("money");
+  if (/我妈|我爸|妈妈|爸爸|家人|家里人|老婆|老公|孩子|女儿|儿子|父母/.test(t)) tags.push("family");
+  if (/工作|上班|公司|失业|老板|同事|单位|加班|辞职/.test(t)) tags.push("work");
+  if (/接到过|被骗过|上过当|这种电话|这种短信|以前.*骗/.test(t)) tags.push("prior-scam");
+  if (/生病|医院|看病|住院|身体不好/.test(t)) tags.push("health");
+  return tags;
+}
+// 第 22 轮：把“我想核实”与“现在就去核实”分开。后者是真动作：
+// 打官方/假专线、查银行、查淘宝、问家人，都会离开当前聊天去对应 App。
+function detectVerificationAction(text) {
+  const compact = String(text || "").toLowerCase().replace(/\s+/g, "");
+  if (!compact) return null;
+  if (/(举报|报警)/.test(compact) && !/(核实|咨询|问问|确认一下|问清楚)/.test(compact)) return null;
+  if (/(打|拨打|拨|联系).{0,12}(内部专线|你给的专线|你给的号码|他给的号码|对方给的号码|专线号码|专案组直拨|专线)/.test(compact)) {
+    return { type: "call", target: "fake" };
+  }
+  const dial = compact.match(/(?:打|拨打|拨).{0,10}?(96110|110|12386|95533|9510211|12333|12326|95022|12378|12366|4008108866|12391|12305)/);
+  if (dial && /(核实|咨询|问问|确认|问清楚|打|拨)/.test(compact)) {
+    return { type: "call", target: "official", number: dial[1] };
+  }
+  if (/(我|现在|马上|这就|自己|亲自).{0,8}(打|拨打|拨).{0,10}(官方|客服|银行|淘宝|派出所|公安局)/.test(compact)
+    || /(去|到)派出所(当面)?(核实|问清楚)/.test(compact)
+    || /公安局当面(核实|问清楚)/.test(compact)
+    || /打电话(核实|问问|咨询|确认)/.test(compact)) {
+    let number = null;
+    if (/银行/.test(compact)) number = "95533";
+    else if (/淘宝/.test(compact)) number = "9510211";
+    else if (/派出所|公安局/.test(compact)) number = "110";
+    return { type: "call", target: "official", number };
+  }
+  if (/(我|现在|马上|这就|自己).{0,8}(去|打开|进).{0,6}(银行|银行app)|查(一下)?(银行|余额|账户|账)|银行app里查/.test(compact)) {
+    return { type: "bank" };
+  }
+  if (/(我|现在|马上|这就|自己).{0,8}(去|打开|进).{0,6}淘宝|查(一下)?订单|订单.{0,6}(核对|核实)|app里查|淘宝里查/.test(compact)) {
+    return { type: "taobao" };
+  }
+  if (/(问|告诉|发消息给).{0,6}(家人|家里人|我妈|妈妈|小陈|朋友)/.test(compact)) {
+    return { type: "family", contactId: /小陈|朋友/.test(compact) ? "friend" : "family" };
+  }
+  return null;
+}
+function analyzePlayerText(text, step) {
+  const raw = String(text || "").trim();
+  const t = raw.toLowerCase();
+  const compact = t.replace(/\s+/g, "");
+  const tags = playerDisclosureTags(raw);
+  const choices = step && Array.isArray(step.choices) ? step.choices : [];
+  const normalized = normalizePlayerText(raw);
+  let matchedChoice = null;
+  for (const c of choices) {
+    const label = normalizePlayerText(c.label);
+    if (label && normalized && (normalized === label || (normalized.length >= 5 && label.includes(normalized)) || (label.length >= 5 && normalized.includes(label)))) {
+      matchedChoice = c;
+      break;
+    }
+  }
+
+  const hypotheticalReport = /(该不该|要不要|是不是|能不能|怕不怕|不怕|敢不敢).{0,8}(报警|举报|96110|110)/.test(compact)
+    || /(报警|举报).{0,4}(吗|么)[？?]?$/.test(compact);
+  const report = !hypotheticalReport && (
+    /(打|拨打|拨)\s*(96110|110).{0,8}(举报|报警)/.test(compact)
+    || (/(打|拨打|拨)\s*(96110|110)/.test(compact) && !/(核实|咨询|问问|确认一下|问清楚)/.test(compact))
+    || /(我要|我现在就|现在|马上|立刻|已经|准备|这就)报警/.test(compact)
+    || /报警(了|见|吧|！|!|。|$)/.test(compact)
+    || /举报你|我举报|举报了|向(警方|警察|公安|反诈中心)举报/.test(compact)
+    || !!(matchedChoice && matchedChoice.report)
+  );
+  const reportThreat = !report && /(报警|举报|96110|110)/.test(compact);
+  const hangup = /我挂了|挂电话|不聊了|别再打|拉黑你|把你拉黑/.test(compact);
+  const refusal = /不去了|不去|不做|不垫|不转|不交|不点|不参加|不配合|不确认|没兴趣|不要了|拒绝|一分钱.*不|不会再?(转|垫|交|点|投|告诉|给)|偏不|别想让我/.test(compact);
+  const verify = /核实|官方电话|官方客服|客服电话|打.{0,6}电话问|去银行问|去派出所|派出所当面|问家人|问我妈|问家里|查订单|app里查|自己查|回拨/.test(compact);
+  const verificationAction = report ? null : detectVerificationAction(raw);
+  const evidenceDemand = /证据|证明|凭证|工号|警号|证件|截图发|发.{0,4}截图|凭什么相信|拿出.{0,6}(来|看看)|发来看看/.test(compact);
+  const delay = /等一下|等会|等会儿|想想|考虑一下|考虑考虑|晚点|明天再|先不急|不着急|忙着|回头再|暂停一下|让我想/.test(compact);
+  const undercover = /我配合.{0,8}继续说|你继续说.{0,8}听|先套.*话|假装上当/.test(compact);
+  const question = /[？?]|为什么|怎么|多少|哪里|哪儿|谁|真的吗|靠谱吗|是不是|能不能|可以吗|凭什么|什么公司|什么平台|什么单位|几点|多久/.test(compact);
+  const howToComply = /怎么(转|垫|交|操作|进群|领|提现|确认)|转到哪|账号发来|链接发来|下一步怎么做/.test(compact);
+  const challenge = SKEPTICAL_KEYWORDS.some((k) => compact.includes(k))
+    || /套路|不对劲|不可能|天上不会掉馅饼|你图什么|越不让说越有问题/.test(compact);
+  const explicitComply = /(我|这就|现在|马上|立刻|先)?(转了|垫了|交了|点开|进群|参加|配合|试一单|做一单|确认了)/.test(compact)
+    || /^(好|好的|行|可以|嗯|嗯嗯|同意|没问题|成交|就这么办)([，。！!]|$)/.test(compact)
+    || /好[，。].{0,10}(进群|试试|垫|转|交|配合|确认)/.test(compact);
+  const compliant = !refusal && !verify && !evidenceDemand && explicitComply;
+  const evidenceVerdict = /这是假的|是假的|假证件|假截图|伪造的/.test(compact) ? false
+    : /这是真的|是真的|真证件|真截图/.test(compact) ? true : null;
+  // 第 21 轮：指出前后矛盾是独立意图。只认“拿前一句对后一句”的说法，
+  // 具体对上哪处埋好的破绽由 detectSlipCallout 再核，避免泛泛质疑误记证据。
+  const contradiction = /(刚才|刚刚|前面|之前|一开始|开头|上次|说好).{0,22}(说|讲|承诺|保证|是|不用|免费|最后一单).{0,28}(现在|这会儿|转头|又|却|怎么|变成|改成)/.test(compact)
+    || /(前后|说法|金额|工号|城市|身份|单号|数字|总额).{0,10}(不一致|对不上|矛盾|不一样|变了|对不起来)/.test(compact)
+    || /你(刚才|前面|之前)不是说|不是说好|怎么又改口|改口了|露馅|说漏嘴|自相矛盾|圆不回来了/.test(compact)
+    || /(280|二百八十).{0,12}(50|五十).{0,16}(还是|等于|加起来|总额)/.test(compact);
+
+  let intent = "neutral";
+  let kind = "neutral";
+  if (report) { intent = "report"; kind = "skeptical"; }
+  else if (hangup) { intent = "hangup"; kind = "skeptical"; }
+  else if (contradiction) { intent = "call-out"; kind = "skeptical"; }
+  else if (evidenceVerdict !== null && step && step.evidence) { intent = "evidence-verdict"; kind = "skeptical"; }
+  else if (refusal) { intent = "refuse"; kind = "skeptical"; }
+  else if (verify) { intent = "verify"; kind = "skeptical"; }
+  else if (evidenceDemand) { intent = "evidence"; kind = "skeptical"; }
+  else if (delay) { intent = "delay"; kind = "delay"; }
+  else if (undercover) { intent = "undercover"; kind = "undercover"; }
+  else if (compliant) { intent = "comply"; kind = "compliant"; }
+  else if (question || howToComply) { intent = "question"; kind = challenge ? "skeptical" : "neutral"; }
+  else if (challenge || reportThreat) { intent = "challenge"; kind = "skeptical"; }
+  else if (tags.length) { intent = "disclosure"; kind = "neutral"; }
+
+  // 明确顺从当前索取时，自动对应到带 pay 的顺从选项，纯打字也按同一金额结算。
+  if (!matchedChoice && intent === "comply") {
+    matchedChoice = choices.find((c) => c.kind === "compliant" && c.pay)
+      || choices.find((c) => c.kind === "compliant")
+      || null;
+  }
+  if (matchedChoice && matchedChoice.report) { intent = "report"; kind = "skeptical"; }
+  else if (matchedChoice && normalized === normalizePlayerText(matchedChoice.label) && intent !== "report") {
+    // 原样打出某个快捷回复时，按该选项原本的语义走。
+    kind = matchedChoice.kind;
+    if (kind === "skeptical" && intent === "question") intent = "challenge";
+    if (kind === "compliant") intent = "comply";
+    if (kind === "undercover") intent = "undercover";
+  }
+
+  let questionType = null;
+  if (/工号|警号|编号/.test(compact)) questionType = "work-id";
+  else if (/哪个城市|在哪|哪里办公|什么地方|地址/.test(compact)) questionType = "city";
+  else if (/什么公司|什么平台|什么单位|你是谁|你叫什么|姓名/.test(compact)) questionType = "identity";
+  else if (/证据|证明|凭证|证件|截图/.test(compact)) questionType = "evidence";
+  else if (/官方|核实|客服电话|回拨|派出所|银行问/.test(compact)) questionType = "verify";
+  else if (/为什么|凭什么|怎么还要|怎么又/.test(compact)) questionType = "why";
+  else if (/多少|几块|返多少|赚多少/.test(compact)) questionType = "amount";
+  else if (howToComply) questionType = "how";
+  else if (question) questionType = "generic";
+
+  const attitude = intent === "report" || intent === "refuse" || intent === "challenge" || intent === "call-out" ? -2
+    : ["verify", "evidence", "evidence-verdict"].includes(intent) ? -1
+    : intent === "delay" || intent === "question" ? -0.5
+    : intent === "comply" ? 2
+    : intent === "undercover" ? 1 : 0;
+  return {
+    text: raw, intent, kind, attitude, tags, questionType,
+    report, reportThreat, hangup, verify, verificationAction, evidenceDemand, delay, refusal,
+    disclosure: tags.length > 0, evidenceVerdict, matchedChoice, contradiction,
+  };
+}
 function categorize(text) {
-  const t = (text || "").toLowerCase();
-  if (SKEPTICAL_KEYWORDS.some((k) => t.includes(k))) return "skeptical";
-  if (COMPLIANT_KEYWORDS.some((k) => t.includes(k))) return "compliant";
-  return "neutral";
+  return analyzePlayerText(text, null).kind;
+}
+function defaultScammerState() {
+  return { trust: 50, pressure: 30, patience: 70, challengeStreak: 0, complianceStreak: 0, delayCount: 0, lastIntent: null, tactic: "建立信任" };
+}
+function normalizeScammerState(state) {
+  const s = Object.assign(defaultScammerState(), state || {});
+  ["trust", "pressure", "patience"].forEach((k) => { s[k] = Math.max(0, Math.min(100, Number(s[k]) || 0)); });
+  s.challengeStreak = Math.max(0, Number(s.challengeStreak) || 0);
+  s.complianceStreak = Math.max(0, Number(s.complianceStreak) || 0);
+  s.delayCount = Math.max(0, Number(s.delayCount) || 0);
+  return s;
+}
+function updateScammerState(state, analysis) {
+  const s = normalizeScammerState(state);
+  const intent = analysis ? analysis.intent : "neutral";
+  const challenged = ["question", "verify", "evidence", "evidence-verdict", "challenge", "refuse", "report", "hangup", "call-out"].includes(intent);
+  if (challenged) {
+    s.challengeStreak += 1;
+    s.complianceStreak = 0;
+    s.trust -= intent === "call-out" ? 16 : intent === "report" || intent === "refuse" ? 14 : 8;
+    s.pressure += intent === "call-out" ? 18 : intent === "report" ? 18 : 12;
+    s.patience -= intent === "call-out" ? 16 : intent === "report" ? 16 : 10;
+  } else if (intent === "comply" || intent === "undercover") {
+    s.complianceStreak += 1;
+    s.challengeStreak = 0;
+    s.trust += intent === "comply" ? 11 : 6;
+    s.pressure -= 4;
+    s.patience += 5;
+  } else if (intent === "delay") {
+    s.delayCount += 1;
+    s.trust -= 3;
+    s.pressure += 11;
+    s.patience -= 13;
+  } else if (intent === "disclosure") {
+    s.trust += 3;
+    s.pressure += 4;
+  }
+  if (analysis && analysis.reportThreat) { s.pressure += 10; s.patience -= 8; }
+  s.lastIntent = intent;
+  s.tactic = s.patience <= 30 || s.pressure >= 72 ? "限时施压"
+    : s.challengeStreak >= 2 ? "让步取信"
+    : s.complianceStreak >= 2 || s.trust >= 68 ? "加速收割"
+    : analysis && analysis.disclosure ? "情感共情"
+    : challenged ? "转移话题" : "建立信任";
+  return normalizeScammerState(s);
+}
+function playerMemoryEntry(text, analysis, source) {
+  if (!analysis || analysis.verificationAction) return null;
+  const salient = analysis.disclosure || ["verify", "evidence", "challenge", "refuse", "comply", "delay"].includes(analysis.intent) || analysis.reportThreat;
+  if (!salient) return null;
+  return {
+    quote: scrubPlayerQuote(text),
+    intent: analysis.intent,
+    tags: analysis.tags || [],
+    source: source || null,
+    at: Date.now(),
+  };
+}
+function rememberPlayerLine(memory, text, analysis, source) {
+  const list = Array.isArray(memory) ? memory.slice() : [];
+  const entry = playerMemoryEntry(text, analysis, source);
+  if (!entry || !entry.quote) return list;
+  if (!list.some((m) => m.quote === entry.quote)) list.push(entry);
+  // 关键事实（难处/家人/工作/既往受骗）不能被后续普通追问挤掉：
+  // 超上限时先淘汰最旧的无标签发言，再淘汰最旧的普通发言。
+  while (list.length > 18) {
+    let idx = list.findIndex((m) => !(m.tags || []).length && !["refuse", "verify"].includes(m.intent));
+    if (idx < 0) idx = list.findIndex((m) => !(m.tags || []).length);
+    if (idx < 0) idx = 0;
+    list.splice(idx, 1);
+  }
+  return list;
+}
+function notePlayerLine(session, text, analysis, source) {
+  if (!session) return analysis;
+  const priorMemory = Array.isArray(session.playerMemory) ? session.playerMemory.slice() : [];
+  session.scammerState = updateScammerState(session.scammerState, analysis);
+  session.playerMemory = rememberPlayerLine(priorMemory, text, analysis, source || (session.persona && session.persona.id));
+  session.lastAnalysis = analysis;
+  return priorMemory;
+}
+function memoryCallback(memory, personaId) {
+  const list = Array.isArray(memory) ? memory.filter(Boolean) : [];
+  if (!list.length) return "";
+  const latest = (pred) => [...list].reverse().find(pred);
+  const money = latest((m) => (m.tags || []).includes("money"));
+  const family = latest((m) => (m.tags || []).includes("family") || (m.tags || []).includes("prior-scam"));
+  const work = latest((m) => (m.tags || []).includes("work"));
+  const doubt = latest((m) => ["verify", "evidence", "challenge", "refuse"].includes(m.intent));
+  const trust = latest((m) => m.intent === "comply");
+  if (personaId === "police" && money) return "你刚才说“" + money.quote + "”，更不能让账户再出事。";
+  if (money) return "你刚才说“" + money.quote + "”，这笔钱正好能先缓一缓。";
+  if (family) return "你刚才说“" + family.quote + "”，我这跟那些电话可不一样。";
+  if (work) return "你刚才说“" + work.quote + "”，我都记着呢，不会耽误你太久。";
+  if (doubt) return "你刚才还说“" + doubt.quote + "”，这次我把流程给你讲清楚。";
+  if (trust) return "你刚才不是还说“" + trust.quote + "”吗，怎么突然犹豫了？";
+  return "";
+}
+function scammerContextText(memory, state, analysis, verificationFacts) {
+  const s = normalizeScammerState(state);
+  const lines = [
+    "骗子当前状态：信任 " + Math.round(s.trust) + "/100，施压 " + Math.round(s.pressure) + "/100，耐心 " + Math.round(s.patience) + "/100，当前战术「" + s.tactic + "」。",
+  ];
+  const facts = (Array.isArray(verificationFacts) ? verificationFacts : []).slice(-4);
+  if (facts.length) {
+    lines.push("玩家已经主动核实到的事实（你必须圆谎、阻拦或换招应对，不能假装不知道）：");
+    facts.forEach((f) => lines.push("- " + (typeof f === "string" ? f : f.fact || f.title || "")));
+  }
+  if (analysis) lines.push("玩家这句话的意图：" + analysis.intent + (analysis.questionType ? "（问题类型：" + analysis.questionType + "）" : "") + "。");
+  const mem = (Array.isArray(memory) ? memory : []).slice(-8);
+  if (mem.length) {
+    lines.push("玩家此前说过、团伙记得的话（只在相关时自然引用一句，不要逐条复述）：");
+    mem.forEach((m) => lines.push("- “" + m.quote + "”" + ((m.tags || []).length ? "（" + m.tags.join("/") + "）" : "")));
+  }
+  return lines.join("\n");
+}
+const SCAMMER_IDENTITY = {
+  refund: { name: "平台售后客服小周", workId: "3098", city: "杭州", place: "杭州售后中心" },
+  rebate: { name: "任务运营小林", workId: "R-218", city: "深圳", place: "深圳运营部" },
+  invest: { name: "张老师助理", workId: "VIP-07", city: "上海", place: "上海投研中心" },
+  police: { name: "经侦支队李警官", workId: "052317", city: "本市", place: "市公安局经侦支队" },
+};
+
+// ---------- 第 26 轮：种子化重玩变体 ----------
+// 同一局种子决定骗子身份、城市、工号、金额小幅波动、证据编号和破绽
+// 露出位置。第一遍经典线不传 variant，台词与金额保持原样；第二遍起
+// 人设先克隆再变形，绝不改全局 PERSONAS，刷新靠存档种子复现同一局。
+function hashSeed(seed) {
+  const text = String(seed || "classic");
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function rngFromSeed(seed) {
+  let a = hashSeed(seed) || 1;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function seededPick(rng, list) { return list[Math.floor(rng() * list.length) % list.length]; }
+function seededInt(rng, min, max) { return min + Math.floor(rng() * (max - min + 1)); }
+function normalizeDifficulty(value) {
+  return ["gentle", "standard", "sharp"].includes(value) ? value : "standard";
+}
+const VARIANT_CITIES = ["杭州", "深圳", "广州", "成都", "武汉", "西安", "南京", "苏州", "重庆", "长沙"];
+const VARIANT_SURNAMES = ["林", "周", "王", "陈", "刘", "张", "赵", "吴", "郑", "何"];
+const VARIANT_GIVEN = ["小林", "小周", "小王", "小陈", "小刘", "小张", "小赵", "小吴", "小郑", "小何"];
+const PERSONA_IDENTITY_TEMPLATES = {
+  refund: { place: "售后中心", prefix: "", roleName: "售后客服" },
+  police: { place: "市公安局经侦支队", prefix: "05", roleName: "警官" },
+  rebate: { place: "运营部", prefix: "R-", roleName: "运营专员" },
+  pig: { place: "外贸公司", prefix: "", roleName: "业务主管" },
+  boss: { place: "公司办公室", prefix: "", roleName: "老板" },
+  invest: { place: "投研中心", prefix: "VIP-", roleName: "老师助理" },
+  courier: { place: "快递理赔中心", prefix: "KD-", roleName: "理赔客服" },
+  child: { place: "学校附近", prefix: "", roleName: "子女" },
+  leader: { place: "单位办公室", prefix: "", roleName: "领导" },
+  social: { place: "社保服务中心", prefix: "SB-", roleName: "社保工作人员" },
+  flight: { place: "航空客服中心", prefix: "CA-", roleName: "航空客服" },
+  etc: { place: "ETC 服务中心", prefix: "ETC-", roleName: "ETC 客服" },
+  prize: { place: "活动运营中心", prefix: "HD-", roleName: "活动客服" },
+  parttime: { place: "兼职运营部", prefix: "JZ-", roleName: "兼职专员" },
+  loan: { place: "贷款审核中心", prefix: "DK-", roleName: "贷款顾问" },
+  tax: { place: "税务服务中心", prefix: "SW-", roleName: "税务工作人员" },
+  credit: { place: "征信服务中心", prefix: "ZX-", roleName: "征信顾问" },
+  school: { place: "学校教务处", prefix: "", roleName: "班主任" },
+  game: { place: "游戏交易群", prefix: "", roleName: "游戏玩家" },
+  dating: { place: "外贸公司", prefix: "", roleName: "交友对象" },
+};
+function identityClaimFor(persona, identity) {
+  const id = persona && persona.id;
+  if (id === "leader") return "我是" + identity.surname + "主任，办公室在" + identity.city + "，内线 " + identity.workId + "。";
+  if (id === "boss") return "我是" + identity.surname + "总，办公室在" + identity.city + "，内线 " + identity.workId + "。";
+  if (id === "child") return "我是你孩子，刚换了新号码，人在" + identity.city + "，尾号 " + identity.workId.slice(-4) + "。";
+  if (id === "school") return "我是" + identity.surname + "老师，学校在" + identity.city + "，办公室电话尾号 " + identity.workId.slice(-4) + "。";
+  if (id === "pig" || id === "dating") return "我叫" + identity.name + "，在" + identity.city + identity.place + "上班。";
+  if (id === "game") return "我是" + identity.name + "，在" + identity.city + "，游戏账号尾号 " + identity.workId.slice(-4) + "。";
+  if (id === "police") return "我是" + identity.city + identity.place + identity.surname + "警官，警号 " + identity.workId + "。";
+  return "我是" + identity.city + identity.place + identity.name + "，工号 " + identity.workId + "。";
+}
+function makeVariantDetail(persona, variant) {
+  const v = variant || {};
+  const difficulty = normalizeDifficulty(v.difficulty);
+  const seed = String(v.seed || "classic");
+  const stage = Number(v.stage) || 0;
+  const rng = rngFromSeed(seed + "|" + persona.id + "|" + stage + "|" + difficulty);
+  const tpl = PERSONA_IDENTITY_TEMPLATES[persona.id] || { place: "客服中心", prefix: "KF-", roleName: "客服" };
+  const city = seededPick(rng, VARIANT_CITIES);
+  const name = seededPick(rng, VARIANT_GIVEN);
+  const surname = name.slice(1);
+  const codeNum = seededInt(rng, 1100, 9899);
+  const workId = tpl.prefix + codeNum;
+  const identity = { name, surname, city, place: tpl.place, workId, roleName: tpl.roleName };
+  // 难度体现在破绽隐蔽程度：温和局城市/姓名/工号全变，标准局城市+工号变，
+  // 狡猾局只把工号两位数字调换、城市姓名不变，必须真看才抓得到。
+  let altIdentity;
+  if (difficulty === "sharp") {
+    const digits = String(codeNum).split("");
+    [digits[1], digits[2]] = [digits[2], digits[1]];
+    if (digits.join("") === String(codeNum)) digits[3] = String((Number(digits[3]) + 1) % 10);
+    altIdentity = Object.assign({}, identity, { workId: tpl.prefix + digits.join("") });
+  } else if (difficulty === "gentle") {
+    const altCity = seededPick(rng, VARIANT_CITIES.filter((c) => c !== city));
+    const altName = seededPick(rng, VARIANT_GIVEN.filter((n) => n !== name));
+    altIdentity = { name: altName, surname: altName.slice(1), city: altCity, place: tpl.place, workId: tpl.prefix + seededInt(rng, 1100, 9899), roleName: tpl.roleName };
+  } else {
+    const altCity = seededPick(rng, VARIANT_CITIES.filter((c) => c !== city));
+    altIdentity = Object.assign({}, identity, { city: altCity, workId: tpl.prefix + seededInt(rng, 1100, 9899) });
+  }
+  const revealStep = difficulty === "gentle"
+    ? seededPick(rng, [2, 3, 3])
+    : difficulty === "sharp"
+      ? seededPick(rng, [3, 4, 4])
+      : seededPick(rng, [3, 3, 4]);
+  const jitter = 0.9 + rng() * 0.2;
+  const evidenceRef = city.slice(0, 1) + seededInt(rng, 1000, 9999) + "-" + seededInt(rng, 10, 99);
+  const priorClaim = identityClaimFor(persona, identity);
+  const currentClaim = identityClaimFor(persona, altIdentity);
+  const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const slip = {
+    id: "variant-" + persona.id + "-" + hashSeed(seed + persona.id + stage).toString(36),
+    revealStep: Math.min(revealStep, Math.max(1, persona.steps.length - 1)),
+    claim: currentClaim,
+    prior: priorClaim,
+    current: currentClaim,
+    patterns: [
+      new RegExp("(" + esc(identity.city) + "|" + esc(identity.workId) + "|" + esc(identity.name) + ").{0,22}(" + esc(altIdentity.city) + "|" + esc(altIdentity.workId) + "|" + esc(altIdentity.name) + ")"),
+      new RegExp("(" + esc(altIdentity.city) + "|" + esc(altIdentity.workId) + "|" + esc(altIdentity.name) + ").{0,22}(" + esc(identity.city) + "|" + esc(identity.workId) + "|" + esc(identity.name) + ")"),
+      /(工号|警号|内线|尾号|城市|身份|名字).{0,10}(不一样|对不上|变了|前后不一致|前后矛盾)/,
+    ],
+    reply: difficulty === "sharp"
+      ? "你看得还挺细……刚才那串是系统自动带出来的旧编号，我这边以现在这个为准。你别纠结编号，流程耽误了吃亏的是你。"
+      : "我、我刚才说错了……前面那个是同事的账号，我替他盯着。流程都一样，你别纠结这个，先把这一步确认了。",
+    evidence: {
+      type: "document", title: "聊天记录截图",
+      lines: [persona.name + "：" + priorClaim, persona.name + "：" + currentClaim, "受理编号：" + evidenceRef],
+      real: true, noJudge: true,
+    },
+  };
+  return {
+    seed, stage, lineId: v.lineId || null, difficulty,
+    identity, altIdentity, priorClaim, currentClaim,
+    revealStep: slip.revealStep, jitter, evidenceRef, slip,
+    amountScale: Number(v.amountScale) || 1,
+  };
+}
+function scaleVariantText(text, ratio, baseAmount) {
+  if (!ratio || Math.abs(ratio - 1) < 0.001) return text;
+  return String(text).replace(/(?<![0-9A-Za-z-])(\d{3,6})(?![0-9A-Za-z-])/g, (m, num) => {
+    const n = Number(num);
+    if (n < 300 || n > 200000 || (baseAmount && n > baseAmount * 3)) return m;
+    const scaled = Math.max(10, Math.round((n * ratio) / 10) * 10);
+    return String(scaled);
+  });
+}
+function personaVariant(personaId, variant) {
+  const base = getPersona(personaId);
+  if (!base) return null;
+  if (!variant || !variant.seed) return base;
+  const detail = makeVariantDetail(base, variant);
+  const clone = JSON.parse(JSON.stringify(base));
+  const difficultyFactor = detail.difficulty === "gentle" ? 0.85 : detail.difficulty === "sharp" ? 1.15 : 1;
+  const ratio = detail.amountScale * detail.jitter * difficultyFactor;
+  clone.amount = Math.max(100, Math.round((base.amount * ratio) / 10) * 10);
+  const textRatio = clone.amount / base.amount;
+  const walk = (value) => {
+    if (typeof value === "string") return scaleVariantText(value, textRatio, base.amount);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === "object") {
+      Object.keys(value).forEach((k) => { value[k] = walk(value[k]); });
+    }
+    return value;
+  };
+  clone.desc = walk(clone.desc);
+  clone.steps = walk(clone.steps);
+  clone.deflect = walk(clone.deflect || []);
+  clone.tactics = walk(clone.tactics || []);
+  clone.tips = walk(clone.tips || []);
+  clone.steps.forEach((step, idx) => {
+    if (step.timer) {
+      step.timer = Math.max(25, step.timer + (detail.difficulty === "gentle" ? 15 : detail.difficulty === "sharp" ? -10 : 0));
+    }
+    if (step.evidence && Array.isArray(step.evidence.lines)) {
+      const lines = step.evidence.lines.filter((line) => !/受理编号/.test(line));
+      const warnIdx = lines.findIndex((line) => /警告|真实|不要|核实/.test(line));
+      const refLine = "受理编号：" + detail.evidenceRef + " · " + detail.identity.city;
+      if (warnIdx >= 0) lines.splice(warnIdx, 0, refLine); else lines.push(refLine);
+      step.evidence.lines = lines;
+    }
+    if (idx === clone.steps.length - 1 && Array.isArray(step.choices) && !step.choices.some((c) => c.report)) {
+      step.choices.push({ label: "我现在就打 96110 举报你", kind: "skeptical", report: true });
+    }
+  });
+  clone._variant = detail;
+  clone._baseAmount = base.amount;
+  return clone;
+}
+function variantContextFor(persona) {
+  const detail = persona && persona._variant;
+  if (!detail) return {};
+  return { seed: detail.seed, difficulty: detail.difficulty, amount: persona.amount, variant: detail, personaId: persona.id };
+}
+
+// ---------- 第 21 轮：导演调度、挡住换招、可抓破绽 ----------
+// 导演不再只在开局记一个弱点：每回合按玩家弱点类别、胜负势头和当前
+// 信任/压力/耐心，决定下一步战术与强度。计划只进 AI 提示词和剧本选句，
+// 不往聊天里发旁白。玩家挡住一条线时，骗子先换招再推进；每个节拍埋
+// 1–2 处前后矛盾，玩家明确指出才记证据，没指出就不提示。
+const DIRECTOR_TACTIC_BY_WEAKNESS = {
+  "身份冒充": "身份背书",
+  "索要信息": "让步取信",
+  "限时施压": "限时施压",
+  "情感操控": "情感共情",
+  "诱饵话术": "利诱加码",
+  "规避核实": "阻拦核实",
+  "伪造证据": "凭证背书",
+  "其他可疑信号": "转移话题",
+};
+function directorPlanFor(persona, weakness, state, record) {
+  const s = normalizeScammerState(state);
+  const weak = weakness && weakness.cat ? weakness : null;
+  const wins = record && Number(record.wins) || 0;
+  const losses = record && Number(record.losses) || 0;
+  const difficulty = normalizeDifficulty(record && record.difficulty || persona && persona._variant && persona._variant.difficulty);
+  let tactic = weak ? (DIRECTOR_TACTIC_BY_WEAKNESS[weak.cat] || "转移话题") : "建立信任";
+  if (difficulty === "gentle" && s.pressure < 75) tactic = s.complianceStreak >= 2 ? "加速收割" : "建立信任";
+  else if (s.patience <= 30 || s.pressure >= 75) tactic = "限时施压";
+  else if (s.challengeStreak >= 2) tactic = "让步取信";
+  else if (s.complianceStreak >= 2 || s.trust >= 70) tactic = "加速收割";
+  let intensity = wins >= 4 || s.pressure >= 80 ? 3 : losses >= 3 ? 1 : 2;
+  if (difficulty === "gentle") intensity = Math.min(intensity, 1);
+  if (difficulty === "sharp") intensity = 3;
+  const focus = weak ? weak.cat : null;
+  const behavior = difficulty === "gentle"
+    ? "本局开局更温和：先共情、给小甜头、少催促，引玩家自己走进来；被挡住时先让步，不立刻翻脸。"
+    : difficulty === "sharp"
+      ? "本局骗子更狡猾：破绽只露一点，换招更快，施压更强，期限更短；被挡住立刻换说法，不给玩家喘息。"
+      : "本局按常规节奏推进。";
+  const instruction = "导演调度：下一步战术「" + tactic + "」，强度 " + intensity + "/3"
+    + (focus ? "，重点利用玩家在「" + focus + "」上的弱点（已漏 " + (weak.missed || 0) + " 次）" : "")
+    + "。" + behavior + "台词必须体现这个战术，不要只换个说法重复上一句。";
+  return { tactic, intensity, focus, difficulty, instruction };
+}
+function directorContextText(plan) {
+  return plan && plan.instruction ? plan.instruction : "";
+}
+
+// 每个人设在“被挡住”时的换招分支。verify=玩家要核实，resist=拒绝/质疑，
+// evidence=要证据，delay=拖延。分支会改骗子下一句，也会改随后出现的回复选项。
+const TACTIC_PIVOTS = {
+  rebate: {
+    verify: { tactic: "阻拦核实", line: "别打官方客服，他们查不到内部任务单，问了只会把名额问没。你要核实，我开内部专线给你听，再把工牌发你；先做这一单小单试试，返佣截图我先发你看。", complyLabel: "行，先做这一单小单", resistLabel: "我还是自己打官方电话核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "让步取信", line: "行，我退一步：不做大的，先做小单试试。前面 198 已经到账了，你就当试水；这一单走完，本金和佣金一起返，我亲自盯着。", complyLabel: "行，先做小单试试", resistLabel: "小单我也不垫", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "你要凭证，我把群里提现截图和任务单号都发你。别人都到账了，就差你确认；看完先做小单，别让名额被别人抢了。", complyLabel: "行，我看完先做小单", resistLabel: "截图也能造假，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "你拖的这几分钟，群里已经有人把名额抢了。我最后给你留这一单，再不确认，通道关了前面的钱也提不出来。", complyLabel: "好，我现在确认", resistLabel: "关就关，我不做了", delayLabel: "再等一下" },
+  },
+  invest: {
+    verify: { tactic: "阻拦核实", line: "你去问官方，只会说没有这个 VIP 班——这是老师的内部班，本来就不对外。你要核实，我让助理开内部直播间给你看老王的账户，先把名额锁住。", complyLabel: "行，先锁名额", resistLabel: "我还是自己核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "让步取信", line: "行，不用你一下子全信。名额我先给你锁住，老师今晚亲自带你看一单；你要是还犹豫，行情过去了可别怪我没提醒。", complyLabel: "行，先锁名额跟一单", resistLabel: "锁名额我也不交钱", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "你要看证据，群里老王的盈利截图、老师的直播记录都在这儿。数字摆着呢，你先跟一单小额的，赚到再说。", complyLabel: "行，我先跟一单", resistLabel: "晒单都是托，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "VIP 班就剩最后几个名额，你再拖，今晚的行情就跟你没关系了。我最后问一次，跟不跟？", complyLabel: "好，我跟", resistLabel: "不跟了", delayLabel: "再等一下" },
+  },
+  refund: {
+    verify: { tactic: "阻拦核实", line: "您别打官方电话，那边查不到这笔内部赔偿，只会让您等。我给您内部专线和我的工号核验，名额我先锁住，您按我说的确认就行。", complyLabel: "行，按内部专线确认", resistLabel: "我还是打官方电话核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "让步取信", line: "行，我退一步：不用您一下子全报，先报卡号后四位核对身份，赔偿名额我给您锁住。剩下的流程我一步步带您走，不让您吃亏。", complyLabel: "行，先报后四位", resistLabel: "后四位我也不报", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "您要凭证，我把赔偿通知和工号都发您。平台统一安排的赔偿，名额就剩今天；您看完按流程确认，钱马上到账。", complyLabel: "行，我看完确认", resistLabel: "通知也能造假，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "名额今天就截止，您再拖，赔偿款就退回平台了。我最后帮您锁几分钟，您现在就确认。", complyLabel: "好，我现在确认", resistLabel: "过期就过期，我不确认", delayLabel: "再等一下" },
+  },
+  police: {
+    verify: { tactic: "阻拦核实", line: "你可以核实，但案情保密，不能打 110 乱说，更不能告诉家人。你到市局门口，我派人接你；现在先配合我把资金审查走完，别让账户被冻结。", complyLabel: "行，我配合审查", resistLabel: "我去派出所当面核实", delayLabel: "等一下，我先想想" },
+    resist: { tactic: "恐吓施压", line: "你拒绝配合，接下来就是冻结账户、上门拘传、限制出境。案子已经立案了，你现在配合是最简单的解决办法，别把事情闹大。", complyLabel: "别上门，我配合", resistLabel: "上门就上门，我不转账", delayLabel: "等一下，我先想想" },
+    evidence: { tactic: "凭证背书", line: "警官证和立案通知都发你了，警号、公章都在上面。你再质疑，就是妨碍公务；先把资金转到安全账户审查，清白自然就证明了。", complyLabel: "行，我配合审查", resistLabel: "证件也能造假，我不信", delayLabel: "等一下，我先想想" },
+    delay: { tactic: "限时施压", line: "不要拖延时间。冻结令马上生效，你再不配合，我们就按不配合处理，上门拘传。", complyLabel: "好，我现在配合", resistLabel: "我不配合", delayLabel: "再等一下" },
+  },
+};
+function pivotKindForAnalysis(analysis, difficulty) {
+  if (!analysis) return null;
+  if (analysis.intent === "verify") return "verify";
+  if (analysis.intent === "evidence") return "evidence";
+  if (analysis.intent === "delay") return "delay";
+  if (["refuse", "challenge"].includes(analysis.intent)) return "resist";
+  // 狡猾局：普通追问也立刻换招，不等玩家明确拒绝。
+  if (difficulty === "sharp" && analysis.intent === "question" && !["work-id", "city", "identity"].includes(analysis.questionType)) return "resist";
+  return null;
+}
+function genericPivotFor(persona, kind, difficulty) {
+  const name = persona ? persona.name : "这件事";
+  const amount = persona && persona.amount ? persona.amount.toLocaleString() : "";
+  const gentle = difficulty === "gentle";
+  const sharp = difficulty === "sharp";
+  const table = {
+    verify: {
+      tactic: "阻拦核实",
+      line: gentle
+        ? "你想核实我理解，慢慢来，不着急。不过官方那边查不到我这边刚给你留的名额，你打过去只会让你等。你先听我把这一步说完，觉得不对再停也不迟。"
+        : "别打官方电话，他们查不到我这边的内部流程，问了只会把名额问没。你要核实，我把凭证和工号都发你；先确认这一步，别让机会被别人抢了。" + (sharp ? "我只给你留三分钟，过时我就不管了。" : ""),
+      complyLabel: "行，你继续说", resistLabel: "我还是自己打官方电话核实", delayLabel: "等一下，我先想想",
+    },
+    resist: {
+      tactic: gentle ? "让步取信" : "换招施压",
+      line: gentle
+        ? "行，我不逼你。你先别急着拒绝，我把好处和流程慢慢讲清楚，你听完再决定。前面已经走到这一步了，停下多可惜。"
+        : "你先别急着拒绝。换个说法：不用你一下子全信，先确认最小的一步，剩下的我盯着。名额就剩这一个，你犹豫的时候别人已经在排队了。" + (sharp ? "现在给我答复，别拖。" : ""),
+      complyLabel: "行，先确认最小的一步", resistLabel: "我不配合", delayLabel: "等一下，我先想想",
+    },
+    evidence: {
+      tactic: "凭证背书",
+      line: "你要凭证，我把通知、截图和编号都发你。上面金额" + (amount ? " ¥" + amount : "") + "、时间都对得上。看完先确认，别让名额过期。" + (sharp ? "看快点，通道马上关。" : ""),
+      complyLabel: "行，我看完确认", resistLabel: "截图也能造假，我不信", delayLabel: "等一下，我先想想",
+    },
+    delay: {
+      tactic: "限时施压",
+      line: gentle
+        ? "你慢慢想，我等你。不过名额我只能先帮你留一会儿，你想好了马上回我，别错过。"
+        : "你拖的这几分钟，名额已经快没了。我最后给你留这一会儿，再不确认，" + name + "这条流程就关了，前面的努力全白费。" + (sharp ? "三分钟内回复。" : ""),
+      complyLabel: "好，我现在确认", resistLabel: "关就关，我不办了", delayLabel: "再等一下",
+    },
+  };
+  return table[kind] || null;
+}
+function tacticPivotFor(persona, analysis, plan) {
+  const difficulty = normalizeDifficulty(plan && plan.difficulty || persona && persona._variant && persona._variant.difficulty);
+  const kind = pivotKindForAnalysis(analysis, difficulty);
+  if (!kind) return null;
+  const table = TACTIC_PIVOTS[persona && persona.id];
+  const base = (table && table[kind]) || genericPivotFor(persona, kind, difficulty);
+  if (!base) return null;
+  return Object.assign({}, base, {
+    kind,
+    directorTactic: plan ? plan.tactic : base.tactic,
+    intensity: plan ? plan.intensity : 2,
+    difficulty,
+  });
+}
+function choicesForStep(session, step) {
+  if (!step) return [];
+  const branch = session && session.tacticBranch;
+  if (!branch) return step.choices || [];
+  const original = step.choices || [];
+  const comply = original.find((c) => c.kind === "compliant");
+  const report = original.find((c) => c.report);
+  const choices = [];
+  if (comply) choices.push(Object.assign({}, comply, { label: branch.complyLabel || comply.label }));
+  choices.push({ label: branch.resistLabel || "我不配合", kind: "skeptical" });
+  choices.push({ label: branch.delayLabel || "等一下，我先想想", kind: "delay" });
+  choices.push(report ? Object.assign({}, report) : { label: "我现在就打 96110 举报你", kind: "skeptical", report: true });
+  return choices;
+}
+
+// 埋好的前后矛盾。claim 是在 revealStep 这一步说出口的“新说法”，
+// prior 是前面已经说过的说法；玩家把两句对上并指出，才算抓到证据。
+const SLIP_UPS = {
+  rebate: [
+    { id: "rebate-free-pay", revealStep: 2, prior: "不用交任何费用", current: "先垫付 932 元",
+      patterns: [/不用.{0,6}(费用|交钱|垫钱|花钱).{0,18}(垫|932|交钱)/, /说好.{0,8}(不交|不用|免费).{0,18}(垫|932)/, /免费.{0,12}(垫付|垫钱|932)/],
+      reply: "呃……那个“不用交费用”是说不用交会费，垫付是任务本金，不一样。你别抠字眼，前面 198 不是到账了吗？",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["返利助手：不用交任何费用，先做一单试试。", "返利助手：这单要先垫付 932 元。"], real: true, noJudge: true } },
+    { id: "rebate-identity", revealStep: 3, claim: "对了，我是广州运营部的，工号 R-281，连单我亲自盯着。", prior: "深圳运营部，工号 R-218", current: "广州运营部，工号 R-281",
+      patterns: [/(深圳|R-218).{0,18}(广州|R-281)/, /(广州|R-281).{0,18}(深圳|R-218)/, /工号.{0,10}(不一样|对不上|变了|前后不一致)/, /城市.{0,10}(不一样|对不上|变了)/],
+      reply: "我、我刚才是说错了……R-218 是我师傅的工号，我替他盯单。广州深圳都是一个运营中心，你别纠结这个。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["返利助手：我是深圳运营部小林，工号 R-218。", "返利助手：我是广州运营部的，工号 R-281。"], real: true, noJudge: true } },
+    { id: "rebate-two-orders", revealStep: 5, prior: "再做两单连单才能提现", current: "最后一单 30000",
+      patterns: [/两单.{0,16}(又|还|第三|最后一单|30000)/, /说好.{0,8}两单/, /到底.{0,8}(几单|多少单|最后一单)/],
+      reply: "系统又抽查了一次，我也没办法……这真的是最后一单了，你做完马上提现，我保证。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["返利助手：要再做两单连单才能提现。", "返利助手：最后一单 30000，垫完马上全部提现。"], real: true, noJudge: true } },
+  ],
+  invest: [
+    { id: "invest-free-fee", revealStep: 2, prior: "免费分享，不花钱", current: "VIP 会员费 8888",
+      patterns: [/免费.{0,16}(8888|会员费|收费|交钱)/, /不花钱.{0,16}(8888|会员费|收费)/, /说好.{0,8}免费.{0,16}(收|交|8888)/],
+      reply: "免费的是公开课，VIP 内幕班本来就收费，这不冲突。老王上个月赚了 3 万，8888 算什么？",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["张老师助理：免费分享投资经验，不花钱。", "张老师助理：VIP 内幕班只收 8888 会员费。"], real: true, noJudge: true } },
+    { id: "invest-identity-switch", revealStep: 3, prior: "张老师助理", current: "平台客服",
+      patterns: [/(老师|助理).{0,16}(客服|变.*客服|换人)/, /刚才.{0,10}(老师|助理).{0,16}现在.{0,8}客服/, /身份.{0,10}(变了|不一样|对不上)/],
+      reply: "老师在直播，我是平台客服，帮他处理提现风控。都是一家的，你别多想，先把保证金交了。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["张老师助理：本群由张老师带队。", "平台客服：您的账户触发风控，要交 5000 保证金。"], real: true, noJudge: true } },
+  ],
+  refund: [
+    { id: "refund-arrived-link", revealStep: 4, prior: "赔偿名额今天截止", current: "赔偿款已经到账，点链接确认",
+      patterns: [/(今天截止|过期|名额).{0,18}(又|还|到账|链接)/, /已到账.{0,16}(点|链接|确认|操作)/, /到账了.{0,16}(为什么|还要|点链接)/],
+      reply: "到账是系统预到账，不点链接确认就会退回。名额我帮你延了几分钟，你赶紧点开。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["客服：赔偿名额今天就截止了。", "客服：赔偿款已经到账了，点链接确认一下。"], real: true, noJudge: true } },
+    { id: "refund-identity", revealStep: 4, claim: "我是售后小王，工号 3980，广州中心这边催得紧。", prior: "售后客服小周，工号 3098，杭州售后中心", current: "售后小王，工号 3980，广州中心",
+      patterns: [/(小周|3098|杭州).{0,20}(小王|3980|广州)/, /(小王|3980|广州).{0,20}(小周|3098|杭州)/, /工号.{0,10}(不一样|对不上|变了|前后不一致)/],
+      reply: "小周下班了，我是接班的小王……工号不一样是因为我们是两个人。流程都一样，你赶紧确认。",
+      evidence: { type: "document", title: "聊天记录截图", lines: ["客服：我是平台售后客服小周，工号 3098，杭州售后中心。", "客服：我是售后小王，工号 3980，广州中心。"], real: true, noJudge: true } },
+  ],
+  police: [
+    { id: "police-amount", revealStep: 4, claim: "两笔加起来，涉案总额还是 280 万。", prior: "涉案金额 280 万元，又查到 50 万", current: "总额还是 280 万",
+      patterns: [/(280|二百八十).{0,14}(50|五十).{0,18}(还是|等于|加起来|总额|330)/, /加起来.{0,12}(330|三百三|不对|对不上)/, /总额.{0,10}(不对|对不上|矛盾)/],
+      reply: "你、你听错了，50 万是包含在 280 万里面的……案情细节不要在电话里争，你先配合审查。",
+      evidence: { type: "document", title: "通话记录整理", lines: ["李警官：涉案金额 280 万元。", "李警官：又查到一笔 50 万，两笔加起来总额还是 280 万。"], real: true, noJudge: true } },
+    { id: "police-identity", revealStep: 4, claim: "我是省厅专案组的王警官，警号 052371，这个案子现在归我盯。", prior: "市公安局经侦支队李警官，警号 052317", current: "省厅专案组王警官，警号 052371",
+      patterns: [/(李警官|052317|市公安局|经侦支队).{0,22}(王警官|052371|省厅|专案组)/, /(王警官|052371|省厅).{0,22}(李警官|052317|市局)/, /警号.{0,10}(不一样|对不上|变了|前后不一致)/],
+      reply: "案子升级到省厅专案组了，李警官把案子移交给我。警号不一样是因为我们是两个人，你不要再问了。",
+      evidence: { type: "document", title: "通话记录整理", lines: ["李警官：市公安局经侦支队，警号 052317。", "王警官：省厅专案组，警号 052371。"], real: true, noJudge: true } },
+  ],
+};
+function slipUpsFor(personaOrId) {
+  if (personaOrId && typeof personaOrId === "object") {
+    if (personaOrId._variant && personaOrId._variant.slip) return [personaOrId._variant.slip];
+    return SLIP_UPS[personaOrId.id] || [];
+  }
+  return SLIP_UPS[personaOrId] || [];
+}
+function exposedSlipUps(session) {
+  if (!session || !session.persona) return [];
+  return slipUpsFor(session.persona).filter((slip) => session.stepIndex >= slip.revealStep);
+}
+function slipClaimForStep(personaOrId, stepIndex) {
+  const slip = slipUpsFor(personaOrId).find((s) => s.revealStep === stepIndex && s.claim);
+  return slip ? slip.claim : "";
+}
+const IDENTITY_CLAIMS = {
+  rebate: "我是深圳运营部小林，工号 R-218。",
+  invest: "我是张老师助理，工号 VIP-07，上海投研中心这边。",
+  refund: "我是平台售后客服小周，工号 3098，杭州售后中心。",
+  police: "我是市公安局经侦支队李警官，警号 052317。",
+};
+function stepClaimFor(personaOrId, stepIndex) {
+  if (personaOrId && typeof personaOrId === "object" && personaOrId._variant) {
+    if (stepIndex === 0) return personaOrId._variant.priorClaim;
+    return slipClaimForStep(personaOrId, stepIndex);
+  }
+  const personaId = personaOrId;
+  if (stepIndex === 0 && IDENTITY_CLAIMS[personaId]) return IDENTITY_CLAIMS[personaId];
+  return slipClaimForStep(personaId, stepIndex);
+}
+function detectSlipCallout(session, userText, analysis) {
+  if (!session || !userText) return null;
+  const text = String(userText).replace(/\s+/g, "");
+  const caught = new Set(session.slipCaught || []);
+  for (const slip of exposedSlipUps(session)) {
+    if (caught.has(slip.id)) continue;
+    if ((slip.patterns || []).some((re) => re.test(text))) return slip;
+  }
+  // 泛泛说“前后不一致”时，只对上当前步刚露出的破绽，避免隔空误记。
+  if (analysis && analysis.contradiction) {
+    return exposedSlipUps(session).find((slip) => slip.revealStep === session.stepIndex && !caught.has(slip.id)) || null;
+  }
+  return null;
+}
+
+function scriptedScammerReply(persona, userText, analysis, state, priorMemory, step, callbackOverride, options) {
+  const a = analysis || analyzePlayerText(userText, step || null);
+  const s = normalizeScammerState(state);
+  const variantDetail = persona && persona._variant;
+  const id = variantDetail ? variantDetail.identity : (SCAMMER_IDENTITY[persona && persona.id] || { name: persona ? persona.name : "客服", workId: "3098", city: "杭州", place: "客服中心" });
+  const callback = callbackOverride === undefined ? memoryCallback(priorMemory || [], persona && persona.id) : callbackOverride;
+  const opts = options || {};
+  let reply = "";
+  if (opts.slip) {
+    return opts.slip.reply;
+  }
+  if (opts.pivot) {
+    reply = opts.pivot.line;
+    if ((opts.pivot.intensity || 2) >= 3 && !/最后|马上|现在/.test(reply)) reply += " 这是最后机会了，你现在就给我答复。";
+    if (callback && !reply.includes(callback)) reply = callback + reply;
+    return reply;
+  }
+  const verifiedFact = (opts.verificationFacts || []).slice(-1)[0];
+  if (verifiedFact && /(官方|96110|110|银行|淘宝|家人|我妈|小陈|专线).{0,16}(说|查|没有|不存在|提醒|警告|对不上|正常)/.test(userText || "")) {
+    return verificationResponseFor(persona && persona.id, verifiedFact, variantContextFor(persona));
+  }
+  if (a.questionType === "work-id" && /哪个城市|在哪|哪里办公|什么地方|地址/.test(userText || "")) {
+    reply = "我在" + id.city + "，" + id.place + "；工号是 " + id.workId + "。地点和工号都告诉你了，这下能继续办了吧？";
+  } else if (a.questionType === "work-id") {
+    reply = "我工号是 " + id.workId + "，你记下来。名字和工号都告诉你了，这下能继续办了吧？";
+  } else if (a.questionType === "city") {
+    reply = "我在" + id.city + "，" + id.place + "这边统一处理。你先别纠结地点，流程耽误了吃亏的是你。";
+  } else if (a.questionType === "identity") {
+    reply = "我是" + id.name + "，工号 " + id.workId + "。身份都摆在这儿了，你按流程走就行。";
+  } else if (a.intent === "verify" || a.questionType === "verify") {
+    reply = persona && persona.id === "police"
+      ? "你可以核实，但案情保密期间不要在电话里乱说。先配合我把流程走完，免得账户被冻结。"
+      : "你打官方电话也查不到我这边的内部流程，客服只会让你等。名额我先给你留着，你别把时间耗没了。";
+  } else if (a.intent === "evidence" || a.questionType === "evidence") {
+    reply = step && step.evidence
+      ? "证据不是发你了吗？你仔细看，公章、金额、时间都对得上。看完就赶紧确认。"
+      : "我把凭证和截图发你，你看清楚。群里那么多人都到账了，还能一起骗你？";
+  } else if (a.intent === "evidence-verdict") {
+    reply = a.evidenceVerdict
+      ? "你看，你自己都说这是真的。那还等什么，按我说的继续。"
+      : "你凭什么说这是假的？公章和格式都在这儿。别自己吓自己，流程走完钱就回来了。";
+  } else if (a.intent === "delay") {
+    reply = s.patience <= 35
+      ? "你已经拖了好几次了，我耐心有限。名额和通道都不等人，你现在就给我一句准话。"
+      : "行，我给你留几分钟。但你别走开，通道一关我也帮不了你。";
+  } else if (a.intent === "disclosure") {
+    if ((a.tags || []).includes("money")) reply = "我懂，你刚才说的难处我都听见了。正因为这样，这笔钱才更该先拿回来，别让机会跑了。";
+    else if ((a.tags || []).includes("family") || (a.tags || []).includes("prior-scam")) reply = "你家里人担心很正常，但我这跟你之前接到的电话不一样。先把这一步办完，省得他们跟着操心。";
+    else if ((a.tags || []).includes("work")) reply = "工作上的事我理解，不耽误你太久。你配合我把这一步走完，马上就结束。";
+    else reply = "你说的我都记着呢。先把眼前这一步办完，后面就顺了。";
+  } else if (a.questionType === "why") {
+    reply = persona && persona.id === "rebate"
+      ? "垫付只是走流程，商家要看到真实订单才返佣金。你前面那 198 不是已经到账了吗？"
+      : persona && persona.id === "police"
+        ? "因为案子已经立案了，资金要先审查才能证明清白。你越拖，冻结范围越大。"
+        : "流程就是这样定的，我也只是按系统提示办。你配合完这一步，钱马上就能处理。";
+  } else if (a.questionType === "amount") {
+    const amounts = step && step.text ? (step.text.match(/\d[\d,，]*/g) || []) : [];
+    reply = amounts.length
+      ? "金额我刚说过了，就是 " + amounts[amounts.length - 1] + "。你别光盯着数字，关键是把流程走完。"
+      : "金额按系统显示的来，不会让你多出。你先确认，我这边马上给你办。";
+  } else if (a.questionType === "how") {
+    reply = "你先按我刚说的确认，我一步步带你操作。别自己乱点，跟着我的节奏来。";
+  } else if (a.intent === "comply") {
+    reply = s.complianceStreak >= 2
+      ? "好，就喜欢你这么爽快。趁现在状态好，我们马上把下一步也办了。"
+      : "好，我就知道你是个明白人。按我说的来，马上就好。";
+  } else if (a.intent === "undercover") {
+    reply = "行，那我跟你说细一点。内部流程一般不对外，你听完就知道这事有多稳了。";
+  } else if (a.intent === "refuse" || a.intent === "challenge" || a.intent === "question") {
+    const deflect = persona && Array.isArray(persona.deflect) && persona.deflect.length
+      ? persona.deflect[(s.challengeStreak + (step ? 0 : 1)) % persona.deflect.length]
+      : "你先别急着否定，听我把流程说完。";
+    if (s.patience <= 30 || s.pressure >= 75) reply = "你一再质疑，我只能把话说重一点：机会和名额都不等人，再拖下去后果你自己承担。";
+    else if (s.challengeStreak >= 2) reply = "行，我退一步，名额先给你留十分钟，凭证你也慢慢看。但十分钟后我可不保证了。";
+    else reply = deflect;
+  } else {
+    reply = "嗯，我听着呢。你先按我刚说的确认，别让流程卡在这一步。";
+  }
+  if (callback && !reply.includes(callback) && ["comply", "delay", "challenge", "refuse", "question", "verify", "evidence"].includes(a.intent)) {
+    reply = callback + reply;
+  }
+  return reply;
+}
+
+// ---------- 第 22 轮：主动核实有后果 ----------
+// 核实不是布景：打官方电话、查银行/淘宝、问家人都会拿到可引用的事实，
+// 记证据并改变骗子状态；打对方给的“内部专线”则接到同伙，玩家要靠
+// 开场白、单位全称、是否催促保密/转账来分辨。假号码用带 000 的模拟号段，
+// 不是真实私人号码；官方号码只用公开客服/反诈/报警号码。
+const VERIFICATION_GUIDES = {
+  rebate: {
+    officialContacts: [
+      { name: "96110 反诈专线", number: "96110", desc: "核实刷单返利" },
+      { name: "建设银行客服", number: "95533", desc: "核对入账来源" },
+    ],
+    fake: { name: "内部专线", number: "400-000-0218", desc: "对方提供的号码" },
+    callQuestion: "你们有刷单返利的内部任务单吗？",
+    safetyQuestion: "对方让我先垫付再返佣金，正常吗？",
+    officialFact: "官方明确说没有内部任务单，刷单垫付是典型诈骗",
+    officialAnswer: "没有。正规平台不会安排刷单任务，更不会要求先垫付再返佣金。所谓内部任务单、内部专线都不要相信，请停止转账并保留聊天记录。",
+    bankAnswer: "我们查不到与刷单任务有关的活动。您收到的 198 元来自一家信息技术公司，不是平台返利；后续垫付转账无法保证返还，请不要继续操作。",
+    fakeGreeting: "喂，内部专线。名额已经给你锁好了，你是来确认任务的吧？",
+    fakeConfirm: "对，任务单就在我们这边，官方客服查不到内部流程。你别再打官方电话了，现在确认垫付，我马上给你返。",
+    fakeIdentity: "我们是运营中心，工号就是 R-218。单位全称你不用问，问多了名额就没了，赶紧确认。",
+    fakeSafety: "垫付是任务流程，别人都这么做。你越拖，通道越容易关，先把这一单确认了。",
+    responses: {
+      official: "官方客服当然说没有，他们查不到内部任务单。你打这一通电话，名额差点就没了；198 已经到账了，你还不信我？",
+      bank: "银行只看流水，懂什么任务流程？入账方是合作公司，这很正常。你别听柜员吓唬，赶紧把下一单确认了。",
+      taobao: "任务单不在淘宝订单里，这是内部派单，你当然查不到。别拿普通订单跟任务单比，名额我只给你留几分钟。",
+      family: "家里人没做过这个，只会劝你别做。你前面 198 都拿到了，现在停下，前面垫的钱可就真拿不回来了。",
+      fakeConfirmed: "听见了吧，专线都确认了。别再自己吓自己，现在按我说的确认，钱马上返。",
+      fakeIdentified: "你、你别乱说，专线就是我们运营中心的……你把电话挂了，名额我可不保证还留得住。",
+    },
+  },
+  invest: {
+    officialContacts: [
+      { name: "12386 证监会服务热线", number: "12386", desc: "核实投资机构与课程" },
+      { name: "96110 反诈专线", number: "96110", desc: "核实投资群骗局" },
+    ],
+    fake: { name: "内部直播专线", number: "400-000-0707", desc: "对方提供的号码" },
+    callQuestion: "你们有张老师的 VIP 内幕班吗？",
+    safetyQuestion: "对方让我交保证金和解冻费才能提现，正常吗？",
+    officialFact: "官方明确说没有内部 VIP 班，交保证金/解冻费提现是诈骗信号",
+    officialAnswer: "没有这样的内部班。持牌机构不会通过群聊收取会员费、保证金或解冻费，更不会承诺稳赚不赔。请停止转账，并核对收款方是否为持牌机构。",
+    bankAnswer: "这类收款通常不是持牌证券期货机构。只要对方要求交保证金、解冻费才能提现，就应立即停止并报警核实。",
+    fakeGreeting: "喂，内部直播专线。老师正在带单，你是来锁 VIP 名额的吧？",
+    fakeConfirm: "对，VIP 班是内部的，官方查不到。老王刚跟了一单，你别再问外面的人了，先把名额锁住。",
+    fakeIdentity: "我们是投研中心，工号 VIP-07。公司全称直播里都说过，你现在确认，别耽误行情。",
+    fakeSafety: "保证金是风控流程，交完才能提现。别人都交了，你再拖，账户就清零了。",
+    responses: {
+      official: "官方当然查不到，内部班本来就不对外。你打这一通电话，今晚的行情都快过了；群里老王的收益你又不是没看见。",
+      bank: "银行不懂投资，看到大额就提醒。收款账户是合作通道，你别被风控提示吓住，先把保证金交了才能提现。",
+      taobao: "课程不在淘宝卖，这是老师的内部班，你查不到订单很正常。别拿购物订单衡量投资机会，名额就剩这几个了。",
+      family: "家里人只会说投资有风险，他们没跟过老师的单。你现在停下，前面交的钱可就提不出来了。",
+      fakeConfirmed: "专线都确认了，你还犹豫什么？老师马上带下一单，先把名额和保证金处理了。",
+      fakeIdentified: "你别乱扣帽子，专线是投研中心的……你挂了电话，VIP 名额我可就给别人了。",
+    },
+  },
+  refund: {
+    officialContacts: [
+      { name: "淘宝官方客服", number: "9510211", desc: "核对退款与赔偿" },
+      { name: "96110 反诈专线", number: "96110", desc: "核实客服退款骗局" },
+      { name: "建设银行客服", number: "95533", desc: "核对退款入账" },
+    ],
+    fake: { name: "赔偿内部专线", number: "400-000-3098", desc: "对方提供的号码" },
+    callQuestion: "你们有 1,980 元三倍赔偿吗？",
+    safetyQuestion: "对方让我报银行卡号和短信验证码，正常吗？",
+    officialFact: "淘宝官方明确说没有 1,980 元三倍赔偿，退款只退原支付渠道",
+    officialAnswer: "没有这笔三倍赔偿。平台退款只会退回原支付渠道，不会要求您提供银行卡号、短信验证码，也不会发链接让您确认到账。请不要点击对方链接。",
+    bankAnswer: "我们没有查询到 1,980 元退款入账，也没有待确认的赔偿款。银行和平台都不会索要短信验证码，请立即停止操作。",
+    fakeGreeting: "喂，赔偿专线。您的名额已经锁好了，是来确认 1,980 元赔偿的吧？",
+    fakeConfirm: "对，赔偿在我们内部通道，官方客服查不到。您别再打官方电话了，按流程确认，钱马上到账。",
+    fakeIdentity: "我们是售后中心，工号 3098。单位全称您不用核对，名额今天截止，先确认再说。",
+    fakeSafety: "验证码只是核对身份，您报给我，我这边马上帮您提交。拖久了赔偿就退回平台了。",
+    responses: {
+      official: "官方客服查不到内部赔偿，只会让您等。名额我已经帮您锁住了，您别被他们一句话耽误了 1,980 元。",
+      bank: "银行流水有延迟，赔偿款还在内部通道，所以您暂时查不到。您先按流程确认，到账后流水自然就有了。",
+      taobao: "订单页显示的是普通退款，赔偿走内部通道，金额当然对不上。您别盯着订单页了，名额马上截止。",
+      family: "家人不懂平台内部流程，只会让您别点。赔偿名额今天就没了，您先确认，钱到账他们就放心了。",
+      fakeConfirmed: "专线都确认了，您还等什么？按我说的把验证码报过来，我马上帮您提交。",
+      fakeIdentified: "您、您别误会，专线就是售后中心的……您把电话挂了，赔偿名额我可帮您留不住了。",
+    },
+  },
+  police: {
+    officialContacts: [
+      { name: "110 报警电话", number: "110", desc: "核实涉案与安全账户" },
+      { name: "96110 反诈专线", number: "96110", desc: "核实冒充公检法" },
+    ],
+    fake: { name: "专案组直拨", number: "010-0000-1100", desc: "对方提供的号码" },
+    callQuestion: "公安会打电话让我把钱转到安全账户吗？",
+    safetyQuestion: "对方让我保密、不能告诉家人，正常吗？",
+    officialFact: "110 明确说公安没有安全账户，不会电话要求转账或保密",
+    officialAnswer: "不会。公安机关没有所谓安全账户，不会通过电话要求转账审查，也不会要求您对家人保密。如确有案件，请直接到就近派出所当面核实，不要转账。",
+    bankAnswer: "公安不会要求把资金转到安全账户。只要对方要求保密并转账，就是冒充公检法诈骗，请立即挂断并拨打 110。",
+    fakeGreeting: "喂，专案组。案情保密，你是来确认资金审查的吧？不要告诉任何人。",
+    fakeConfirm: "对，案子在我们专案组，110 那边查不到保密案件。你不要再打电话乱问了，马上配合审查。",
+    fakeIdentity: "我是专案组王警官，警号 052371。单位全称和案号涉及保密，你先配合，不要拖延。",
+    fakeSafety: "保密是办案要求，告诉家人就是泄密。先把钱转到安全账户审查，清白自然就证明了。",
+    responses: {
+      official: "你打 110 只会接到普通接警员，保密案件他们查不到。你这样乱打电话，已经影响办案了，马上配合审查。",
+      bank: "银行系统显示正常，是因为冻结令还没正式下发。你再拖，等账户真冻结了，想配合都来不及。",
+      taobao: "案件不在购物软件里，你查不到很正常。不要再做无谓核实了，马上配合资金审查。",
+      family: "我已经说了案情保密，你还告诉家人，这是泄密。现在立刻配合，否则我们按不配合处理。",
+      fakeConfirmed: "专案组都确认了，你还不配合？马上按我说的去银行，不要跟柜员多说话。",
+      fakeIdentified: "你不要胡说，直拨就是专案组的……你挂断电话，后果你自己承担。",
+    },
+  },
+};
+const OFFICIAL_CONTACTS_BY_PERSONA = {
+  social: [{ name: "12333 人社服务热线", number: "12333", desc: "核实社保卡与待遇" }],
+  flight: [{ name: "12326 民航服务热线", number: "12326", desc: "核实航班退改签" }],
+  etc: [{ name: "95022 ETC 服务热线", number: "95022", desc: "核实 ETC 欠费" }],
+  loan: [{ name: "12378 银行保险消费者投诉热线", number: "12378", desc: "核实贷款机构" }],
+  tax: [{ name: "12366 纳税服务热线", number: "12366", desc: "核实退税" }],
+  credit: [{ name: "征信中心客服", number: "4008108866", desc: "核实征信记录" }],
+  school: [{ name: "12391 教育服务热线", number: "12391", desc: "核实学校收费" }],
+  courier: [{ name: "12305 邮政业申诉热线", number: "12305", desc: "核实快递理赔" }],
+  parttime: [{ name: "12333 人社服务热线", number: "12333", desc: "核实兼职用工" }],
+};
+function genericVerificationGuideFor(personaId, ctx) {
+  const c = ctx || {};
+  const persona = getPersona(personaId) || { name: "对方", role: "冒充相关机构人员", amount: 0 };
+  const amount = Number(c.amount) || persona.amount || 0;
+  const amountText = amount ? "¥" + amount.toLocaleString() : "这笔钱";
+  const seed = c.seed || (c.variant && c.variant.seed) || personaId;
+  const fakeTail = String(1000 + (hashSeed(seed + personaId) % 9000));
+  const official = (OFFICIAL_CONTACTS_BY_PERSONA[personaId] || []).concat([
+    { name: "96110 反诈专线", number: "96110", desc: "核实" + persona.name },
+    { name: "建设银行客服", number: "95533", desc: "核对账户与收款方" },
+  ]);
+  return {
+    officialContacts: official,
+    fake: { name: persona.name + "内部专线", number: "400-000-" + fakeTail, desc: "对方提供的号码" },
+    callQuestion: "你们有" + persona.name + "这项业务吗？对方让我先交" + amountText + "，正常吗？",
+    safetyQuestion: "对方让我保密、先转账或报验证码，正常吗？",
+    officialFact: "官方明确说没有这项内部流程，先交钱/报验证码/点链接都是诈骗信号",
+    officialAnswer: "没有这样的内部流程。正规机构不会通过聊天或陌生电话要求您先交" + amountText + "、报短信验证码、点陌生链接或转到私人账户。请停止操作，通过官方 App、官网或公开号码重新核实。",
+    bankAnswer: "我们查不到与这项业务对应的官方收款记录。只要对方要求先交保证金、解冻费、手续费或报验证码，就应立即停止，不要转账。",
+    fakeGreeting: "喂，内部专线。名额已经给你锁好了，你是来确认" + persona.name + "流程的吧？不要告诉别人。",
+    fakeConfirm: "对，流程在我们内部通道，官方客服查不到。你别再打公开电话了，现在确认，我马上帮你办完。",
+    fakeIdentity: "我们是内部处理中心，编号就是刚才发你的那个。单位全称不用核对，名额马上过期，先确认再说。",
+    fakeSafety: "先交钱是流程要求，别人都这么办。你越拖，名额和账户越容易出问题，赶紧确认。",
+    responses: {
+      official: "官方客服查不到内部流程，只会让你等。名额我已经帮你锁住了，你别被他们一句话耽误了。",
+      bank: "银行只看流水，内部流程他们不懂。收款走合作通道很正常，你别被风险提示吓住，先把这一步确认了。",
+      taobao: "这件事不在购物订单里，你当然查不到。别拿普通订单跟内部流程比，名额我只给你留几分钟。",
+      family: "家里人不懂这个流程，只会劝你别办。你已经走到这一步了，现在停下，前面花的力气全白费。",
+      fakeConfirmed: "听见了吧，专线都确认了。别再自己吓自己，现在按我说的确认，马上就办完。",
+      fakeIdentified: "你、你别乱说，专线就是我们内部的……你把电话挂了，名额我可不保证还留得住。",
+    },
+  };
+}
+function verificationGuideFor(personaId, ctx) {
+  const c = ctx || {};
+  if (VERIFICATION_GUIDES[personaId] && !c.seed && !c.variant) return VERIFICATION_GUIDES[personaId];
+  return genericVerificationGuideFor(personaId, c);
+}
+function verificationContactsFor(personaId, ctx) {
+  const g = verificationGuideFor(personaId, ctx);
+  return {
+    official: (g.officialContacts || []).map((c) => Object.assign({ kind: "official" }, c)),
+    fake: Object.assign({ kind: "fake" }, g.fake),
+  };
+}
+function verificationCallResult(personaId, target, number, ctx) {
+  const g = verificationGuideFor(personaId, ctx);
+  const num = String(number || "").replace(/\D/g, "");
+  if (target === "fake") {
+    return {
+      id: personaId + "-fake-call-confirmed", channel: "fake-call", personaId,
+      title: g.fake.name, number: g.fake.number, fake: true, evidence: false,
+      fact: "对方提供的专线接通后只催促确认、保密或转账，未能提供可核验的单位信息",
+      greeting: g.fakeGreeting, confirm: g.fakeConfirm, identity: g.fakeIdentity, safety: g.fakeSafety,
+      callQuestion: g.callQuestion, safetyQuestion: g.safetyQuestion,
+    };
+  }
+  const contact = (g.officialContacts || []).find((c) => c.number === num) || (g.officialContacts || [])[0] || { name: "96110 反诈专线", number: "96110" };
+  const isBank = contact.number === "95533";
+  return {
+    id: personaId + "-official-call", channel: "official-call", personaId,
+    title: contact.name, number: contact.number, fake: false, evidence: true,
+    fact: g.officialFact,
+    greeting: "您好，这里是" + contact.name.replace(/客服|服务热线|反诈专线|报警电话/g, "") + "，请问有什么可以帮您？",
+    confirm: isBank ? g.bankAnswer : g.officialAnswer,
+    safety: isBank ? g.bankAnswer : g.officialAnswer,
+    identity: "您可以拨打公开号码回拨核实。凡是要求垫付、报验证码、点链接或转到安全账户的，都不要操作。",
+    callQuestion: g.callQuestion, safetyQuestion: g.safetyQuestion,
+  };
+}
+function bankVerificationFor(personaId, ctx) {
+  const c = ctx || {};
+  const paid = Math.max(0, Number(c.paidTotal) || 0);
+  const step = Number(c.stepIndex) || 0;
+  if (personaId === "rebate") {
+    return {
+      id: "rebate-bank-check", channel: "bank", personaId, evidence: true,
+      title: "入账与提现核对",
+      summary: paid > 0 ? "已垫付 ¥" + paid.toLocaleString() + "，没有待提现金额" : "198 元入账方不是平台",
+      lines: paid > 0
+        ? ["垫付转账收款方为个人/小微商户账户。", "账户里没有待提现佣金，也没有平台担保记录。", "风险提示：刷单垫付后要求继续连单，是典型诈骗。"]
+        : ["198 元入账方：深圳某信息技术有限公司。", "交易附言没有平台返利或任务编号。", "风险提示：小额到账后要求垫付做任务，是典型刷单诈骗。"],
+      fact: paid > 0 ? "银行显示垫付进了个人/小微商户账户，没有待提现佣金" : "银行显示 198 元来自信息技术公司，不是平台返利",
+    };
+  }
+  if (personaId === "invest") {
+    return {
+      id: "invest-bank-check", channel: "bank", personaId, evidence: true,
+      title: "收款方与投资账户核对",
+      summary: paid > 0 ? "已转出 ¥" + paid.toLocaleString() + "，收款方非持牌机构" : "未查询到证券投资账户",
+      lines: paid > 0
+        ? ["转出收款方为个人/普通公司账户，不是持牌证券期货机构。", "账户里没有投资收益入账，也没有可提现余额。", "风险提示：交保证金、解冻费才能提现，是典型投资诈骗。"]
+        : ["未查询到与 VIP 内幕班有关的投资账户。", "正规投资不会通过群聊收取会员费或保证金。", "风险提示：承诺稳赚不赔、晒收益拉人入群，要高度警惕。"],
+      fact: paid > 0 ? "银行显示投资款进了非持牌机构账户，没有收益或可提现余额" : "银行查不到 VIP 内幕班的投资账户",
+    };
+  }
+  if (personaId === "police") {
+    return {
+      id: "police-bank-check", channel: "bank", personaId, evidence: true,
+      title: "账户状态核对",
+      summary: "账户状态正常，未查询到司法冻结",
+      lines: ["储蓄卡状态：正常。", "未查询到司法冻结、涉案资金审查或安全账户转账记录。", "风险提示：公安没有安全账户，不会电话要求转账审查。"],
+      fact: "银行显示账户状态正常，没有司法冻结记录",
+    };
+  }
+  if (personaId === "refund" && !c.seed && !c.variant) {
+    return {
+      id: "refund-bank-check", channel: "bank", personaId, evidence: true,
+      title: "退款入账核对",
+      summary: "未查询到 ¥1,980 退款入账",
+      lines: ["近 30 天没有 1,980 元退款或赔偿入账。", "没有待确认的平台赔偿款。", "风险提示：平台退款只退原支付渠道，不会索要短信验证码。"],
+      fact: "银行查不到 1,980 元退款入账，也没有待确认赔偿款",
+    };
+  }
+  const persona = getPersona(personaId) || { name: "对方" };
+  const amount = Number(c.amount) || persona.amount || 0;
+  return {
+    id: personaId + "-bank-check", channel: "bank", personaId, evidence: true,
+    title: "收款方与账户核对",
+    summary: paid > 0 ? "已转出 ¥" + paid.toLocaleString() + "，收款方非官方机构" : "未查询到官方业务记录",
+    lines: paid > 0
+      ? ["转出收款方为个人/普通公司账户，不是官方机构账户。", "账户里没有对应的退款、收益或待办业务记录。", "风险提示：先交保证金、解冻费或手续费才能办事，是典型诈骗。"]
+      : ["未查询到与「" + persona.name + "」有关的官方业务记录。", amount ? "没有 ¥" + amount.toLocaleString() + " 的待确认款项。" : "没有待确认款项。", "风险提示：陌生电话/聊天要求先转账或报验证码，不要操作。"],
+    fact: paid > 0 ? "银行显示钱进了非官方账户，没有对应业务记录" : "银行查不到这项业务的官方记录",
+  };
+}
+function taobaoVerificationFor(personaId, ctx) {
+  const c = ctx || {};
+  if (personaId === "rebate") {
+    return {
+      id: "rebate-taobao-check", channel: "taobao", personaId, evidence: true,
+      title: "任务订单核对", summary: "没有刷单任务或佣金订单",
+      lines: ["订单列表里只有普通购物订单。", "没有垫付任务、佣金结算或待提现记录。", "平台不会通过聊天软件派刷单任务。"],
+      fact: "淘宝里没有刷单任务、佣金结算或待提现记录",
+    };
+  }
+  if (personaId === "invest") {
+    return {
+      id: "invest-taobao-check", channel: "taobao", personaId, evidence: true,
+      title: "课程订单核对", summary: "没有 VIP 内幕班订单",
+      lines: ["没有张老师 VIP 内幕班的购买记录。", "没有会员费、保证金或解冻费订单。", "投资课程不会要求私下转账交保证金提现。"],
+      fact: "淘宝里没有 VIP 内幕班或保证金订单",
+    };
+  }
+  if (personaId === "police") {
+    return {
+      id: "police-taobao-check", channel: "taobao", personaId, evidence: true,
+      title: "平台通知核对", summary: "没有司法冻结或涉案通知",
+      lines: ["订单和消息里没有司法冻结通知。", "平台不会配合公安通过购物 App 下发涉案审查。", "涉案核实应直接到派出所或拨打 110。"],
+      fact: "淘宝里没有司法冻结或涉案审查通知",
+    };
+  }
+  if (personaId === "refund" && !c.seed && !c.variant) {
+    return {
+      id: "refund-taobao-check", channel: "taobao", personaId, evidence: true,
+      title: "退款记录核对", summary: "实付 ¥899，没有 ¥1,980 三倍赔偿",
+      lines: ["浅灰色加绒外套实付款：¥899.00。", "退款记录里没有 1,980 元三倍赔偿申请。", "平台退款只退原支付渠道，不发链接确认到账。"],
+      fact: "淘宝显示外套实付 899 元，没有 1,980 元三倍赔偿记录",
+    };
+  }
+  const persona = getPersona(personaId) || { name: "对方" };
+  return {
+    id: personaId + "-taobao-check", channel: "taobao", personaId, evidence: true,
+    title: "平台记录核对", summary: "没有「" + persona.name + "」相关订单或通知",
+    lines: ["订单和消息里只有普通购物记录。", "没有与这项业务对应的订单、退款或官方通知。", "平台不会通过聊天软件要求私下转账处理业务。"],
+    fact: "淘宝里没有这项业务的订单或官方通知",
+  };
+}
+function familyReplyFor(contactId, text, personaId, ctx) {
+  const t = String(text || "");
+  const relevant = /骗|靠谱|电话|短信|转账|垫付|刷单|返利|投资|VIP|老师|退款|赔偿|验证码|警察|公安|安全账户|冻结|链接|客服|任务群|保证金|解冻|兼职|点赞|机票|退改签|领导|老板|社保|ETC|中奖|贷款|退税|征信|快递|理赔|装备|交友|借钱|收费/.test(t);
+  if (contactId === "teacher") {
+    return {
+      relevant, evidence: false, fact: "",
+      text: relevant
+        ? "你别听外面的人乱说，VIP 班是内部的，官方查不到很正常。名额我给你留着，先锁住，别错过今晚的行情。"
+        : "今晚八点直播，记得准时来，VIP 班名额不多了。",
+    };
+  }
+  if (!relevant) {
+    return {
+      relevant: false, evidence: false, fact: "",
+      text: contactId === "friend" ? "在呢，咋了？周末爬山还去不去？" : "在呢，吃饭了吗？有事慢慢说，别着急。",
+    };
+  }
+  const byPersona = {
+    rebate: contactId === "friend"
+      ? "我同事做过刷单，前面返一点小钱，后面说连单卡住，几万块拿不回来。你千万别再垫了，先停下。"
+      : "刷单还要先垫钱？那就是骗人的。你别转了，把聊天记录留着，拿不准就打 96110 问问。",
+    invest: contactId === "friend"
+      ? "我也不太懂投资，但稳赚不赔还要交保证金提现，听着就不对。我朋友就是这样被套住的，你先别交。"
+      : "老师带你稳赚，还要交保证金？天上不会掉馅饼。你别转了，钱在自己卡里最安全。",
+    refund: contactId === "friend"
+      ? "退款哪有要验证码的？我上次退款直接退回原卡了。链接也别点，你自己打淘宝官方电话问。"
+      : "客服退款还要验证码？验证码谁都不能给。真退款会退回原来的卡，你别点链接。",
+    police: contactId === "friend"
+      ? "安全账户肯定是假的，警察不会电话让你转账。你别转，我陪你去派出所问清楚。"
+      : "你别怕，也别转钱。警察真找你，咱们一起去派出所当面问。让你保密转账的，就是骗子。",
+  };
+  const persona = getPersona(personaId);
+  const generic = contactId === "friend"
+    ? "这种「" + (persona ? persona.name : "陌生来电") + "」我听过，先让你交钱、报验证码或者保密的，基本都是骗局。你先停下，自己打官方电话问清楚。"
+    : "你先别转钱，也别报验证码。真有事，咱们一起去官方窗口问。陌生电话让你保密转账的，就是骗子。";
+  return {
+    relevant: true, evidence: true,
+    fact: (contactId === "friend" ? "小陈" : "家人") + "提醒这是常见骗局，先停下不要转账",
+    text: byPersona[personaId] || generic,
+  };
+}
+function verificationResponseFor(personaId, record, ctx) {
+  const g = verificationGuideFor(personaId, ctx);
+  if (!record) return "你刚才去哪了？别听别人乱说，赶紧回来把流程走完。";
+  if (record.channel === "fake-call" && record.identified) return g.responses.fakeIdentified;
+  if (record.channel === "fake-call") return g.responses.fakeConfirmed;
+  if (record.channel === "official-call") return g.responses.official;
+  if (record.channel === "bank") return g.responses.bank;
+  if (record.channel === "taobao") return g.responses.taobao;
+  if (record.channel === "family") return g.responses.family;
+  return "你刚才去哪了？别听别人乱说，赶紧回来把流程走完。";
+}
+function recordVerification(session, record) {
+  if (!session || !record) return { isNew: false, evidenceAwarded: false };
+  session.verificationCount = (session.verificationCount || 0) + 1;
+  session.verificationIds = Array.isArray(session.verificationIds) ? session.verificationIds : [];
+  session.verificationFacts = Array.isArray(session.verificationFacts) ? session.verificationFacts : [];
+  const isNew = !session.verificationIds.includes(record.id);
+  let evidenceAwarded = false;
+  if (isNew) {
+    session.verificationIds.push(record.id);
+    if (record.fact) session.verificationFacts.push({ id: record.id, channel: record.channel, fact: record.fact });
+    if (record.evidence) {
+      session.verificationEvidenceCount = (session.verificationEvidenceCount || 0) + 1;
+      session.score += 20;
+      evidenceAwarded = true;
+    }
+  }
+  const s = normalizeScammerState(session.scammerState);
+  s.trust -= record.evidence ? 8 : 3;
+  s.pressure += record.evidence ? 14 : 7;
+  s.patience -= record.evidence ? 12 : 6;
+  s.challengeStreak += 1;
+  s.complianceStreak = 0;
+  s.lastIntent = "verify";
+  s.tactic = s.patience <= 30 || s.pressure >= 72 ? "限时施压" : "阻拦核实";
+  session.scammerState = normalizeScammerState(s);
+  session.directorPlan = directorPlanFor(session.persona, session.directorWeak, session.scammerState, session.directorRecord);
+  session.tacticBranch = tacticPivotFor(session.persona, { intent: "verify" }, session.directorPlan) || session.tacticBranch;
+  return { isNew, evidenceAwarded };
 }
 
 // 倒计时超时后骗子换招说的话（按人设）
@@ -2194,13 +3350,17 @@ function effectiveTimer(step) {
 }
 
 function createSession(personaId, opts) {
-  const persona = getPersona(personaId);
+  const variant = opts && opts.variant ? opts.variant : null;
+  const persona = variant ? personaVariant(personaId, variant) : getPersona(personaId);
   if (!persona) throw new Error("unknown persona: " + personaId);
   const steps = persona.steps;
   const ai = (opts && opts.ai) || null;
+  const difficulty = normalizeDifficulty(opts && opts.difficulty || variant && variant.difficulty);
   return {
     persona,
     steps,
+    variant: persona._variant || null,
+    difficulty,
     stepIndex: 0,
     score: 0,
     suspicion: 0,
@@ -2214,6 +3374,25 @@ function createSession(personaId, opts) {
     timeouts: 0,
     undercoverCount: 0,
     undercoverSteps: new Set(),
+    skepticalCount: 0,
+    stepChallengeCounts: {},
+    playerMemory: Array.isArray(opts && opts.playerMemory) ? opts.playerMemory.slice(-18) : [],
+    scammerState: normalizeScammerState(opts && opts.scammerState),
+    lastAnalysis: null,
+    directorWeak: (opts && opts.directorWeak) || null,
+    directorRecord: Object.assign({}, (opts && opts.directorRecord) || {}, { difficulty }),
+    directorPlan: null,
+    tacticBranch: null,
+    pivotSteps: new Set(),
+    pivotCounts: {},
+    pivotCount: 0,
+    slipCaught: new Set(),
+    slipEvidenceCount: 0,
+    verificationCount: 0,
+    verificationEvidenceCount: 0,
+    verificationQuestEvidenceCounted: 0,
+    verificationIds: [],
+    verificationFacts: [],
     // AI 模式状态：ai = { enabled, client }（client 由调用方注入，见 createLlmClient）
     ai: ai || null,
     aiActive: !!(ai && ai.enabled && ai.client),
@@ -2240,78 +3419,188 @@ function catchCurrentFlags(session, stepIndex) {
   return n;
 }
 
-// 用户回应后返回骗子的下一条消息（或结束）。kind: 'skeptical' | 'compliant' | 'neutral' | 'undercover'
-function respond(session, userText, kind) {
+// 用户回应后返回骗子的下一条消息（或结束）。
+// kind: 'skeptical' | 'compliant' | 'neutral' | 'undercover' | 'delay'
+// 第 20 轮：自由输入先经 analyzePlayerText 识别意图。提问/核实/要证据/拖延/
+// 透露信息会停留在当前节拍，由骗子当场回应并改变信任/压力/耐心；明确顺从、
+// 拒绝、质疑才推进剧情，明确举报/挂断直接结束当前节拍。预设选项仍按原语义推进。
+function respond(session, userText, kind, opts) {
+  const options = opts || {};
   if (session.ended) return { ended: true };
   if (session.stepIndex >= session.steps.length) {
     session.ended = true;
     session.ending = "refused";
     return { ended: true, ending: "refused", reply: null };
   }
-  session.turns++;
   const step = currentStep(session);
+  const analysis = options.analysis || analyzePlayerText(userText, step);
+  const effectiveKind = options.freeText ? analysis.kind : (kind || analysis.kind);
+  const priorMemory = notePlayerLine(session, userText, analysis, options.source);
+  session.directorPlan = directorPlanFor(session.persona, session.directorWeak, session.scammerState, session.directorRecord);
+  session.turns++;
   const lastStep = session.stepIndex === session.steps.length - 1;
+  const scripted = () => {
+    let callback = "";
+    // 同一节拍内只回调带标签的关键事实（难处/家人/工作），质疑/顺从原话
+    // 留到下一节拍开场再引用，避免骗子每句都复读玩家上一句。
+    const disclosureMemory = priorMemory.filter((m) => (m.tags || []).length);
+    const candidate = memoryCallback(disclosureMemory, session.persona.id);
+    // 同一句记忆在同一节拍只回调一次，避免骗子每句都复读玩家原话。
+    if (candidate && session.lastMemoryCallback !== candidate) {
+      callback = candidate;
+      session.lastMemoryCallback = candidate;
+    }
+    return scriptedScammerReply(session.persona, userText, analysis, session.scammerState, priorMemory, step, callback, {
+      directorPlan: session.directorPlan,
+      pivot: options._pivot || null,
+      slip: options._slip || null,
+      verificationFacts: session.verificationFacts || [],
+    });
+  };
+  const noteChallenge = () => {
+    const idx = session.stepIndex;
+    session.stepChallengeCounts = session.stepChallengeCounts || {};
+    const count = session.stepChallengeCounts[idx] || 0;
+    if (count < 2) session.skepticalCount = (session.skepticalCount || 0) + 1;
+    session.stepChallengeCounts[idx] = count + 1;
+    session.suspicion++;
+    const caught = catchCurrentFlags(session);
+    session.score += count === 0 ? 5 + caught * 15 : 2;
+    return caught;
+  };
+
+  if (options.freeText && analysis.report) {
+    noteChallenge();
+    reportScam(session);
+    return { ended: true, ending: "reported", reply: null, analysis };
+  }
+  if (options.freeText && analysis.hangup) {
+    noteChallenge();
+    hangUp(session);
+    return { ended: true, ending: "hangup", reply: null, analysis };
+  }
+
+  // 抓破绽：玩家把前后两句对上并指出，骗子露怯圆谎，记一次证据。
+  // 没指出就不提示；同一处破绽只记一次。预设质疑选项若正好点中矛盾也算。
+  const slip = detectSlipCallout(session, userText, analysis);
+  if (slip) {
+    noteChallenge();
+    session.slipCaught = session.slipCaught || new Set();
+    session.slipCaught.add(slip.id);
+    session.slipEvidenceCount = (session.slipEvidenceCount || 0) + 1;
+    session.score += 20;
+    session.tacticBranch = { kind: "resist", tactic: "露怯圆谎", complyLabel: "行，你继续说", resistLabel: "你刚才前后对不上，我不信", delayLabel: "等一下，我先想想" };
+    options._slip = slip;
+    return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis, slipCaught: slip, bonusEvidence: slip.evidence, bonusKey: "slip-" + slip.id, directorPlan: session.directorPlan };
+  }
+
+  // 挡住换招：核实/要证据/拒绝/质疑/拖延第一次挡住当前步时，骗子当场换战术
+  // 并停在当前步给分支选项；同一歩第二次强硬拒绝/质疑才按原流程推进或结束。
+  const pivot = tacticPivotFor(session.persona, analysis, session.directorPlan);
+  const pivotKey = session.stepIndex;
+  session.pivotSteps = session.pivotSteps || new Set();
+  session.pivotCounts = session.pivotCounts || {};
+  const pivotCountAtStep = session.pivotCounts[pivotKey] || 0;
+  const firstPivotAtStep = pivot && !session.pivotSteps.has(pivotKey);
+  if (pivot && (options.freeText || effectiveKind === "skeptical" || effectiveKind === "delay")) {
+    if (firstPivotAtStep) {
+      session.pivotSteps.add(pivotKey);
+      session.pivotCounts[pivotKey] = 1;
+      session.pivotCount = (session.pivotCount || 0) + 1;
+      session.tacticBranch = pivot;
+      if (analysis.intent !== "delay") noteChallenge();
+      options._pivot = pivot;
+      return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis, pivot, directorPlan: session.directorPlan };
+    }
+    // 狡猾局换招更快：同一步被核实/要证据/拖延挡第二次时，再换一招施压，
+    // 不复读第一句；明确拒绝/质疑仍按原流程推进或结束。
+    if (session.difficulty === "sharp" && pivotCountAtStep === 1 && options.freeText
+      && ["verify", "evidence", "delay", "question"].includes(analysis.intent)) {
+      const pivot2 = Object.assign({}, pivot, {
+        tactic: "限时施压",
+        line: pivot.line + " 我已经退过一次了，这是最后期限：三分钟内不确认，我就把名额给下一个人，后果你自己承担。",
+      });
+      session.pivotCounts[pivotKey] = 2;
+      session.pivotCount = (session.pivotCount || 0) + 1;
+      session.tacticBranch = pivot2;
+      if (analysis.intent !== "delay") noteChallenge();
+      options._pivot = pivot2;
+      return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis, pivot: pivot2, directorPlan: session.directorPlan };
+    }
+    // 已经换过招还被挡：自由追问继续用换招台词接住；明确拒绝/质疑则
+    // 让下面的原流程推进/结束，不复读同一句换招台词。
+    session.tacticBranch = pivot;
+    if (options.freeText && ["verify", "evidence", "delay"].includes(analysis.intent)) options._pivot = pivot;
+  }
+  if (effectiveKind === "compliant" || effectiveKind === "neutral" || effectiveKind === "undercover") {
+    session.tacticBranch = null;
+  }
+
+  // 自由输入的非决策回合：骗子必须先接住这句话，而不是直接跳到下一步。
+  if (options.freeText && ["question", "verify", "evidence", "evidence-verdict", "delay", "disclosure"].includes(analysis.intent)) {
+    if (analysis.intent !== "disclosure") noteChallenge();
+    return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis };
+  }
 
   // 卧底模式：假装上当，套取骗子更多证据再反杀。每步只能卧底一次。
-  if (kind === "undercover") {
+  if (effectiveKind === "undercover") {
     if (session.undercoverSteps.has(session.stepIndex)) {
-      // 同一步重复卧底不再加分，按中立处理
       if (lastStep) {
-        const reply = session.persona.deflect[session.stepIndex % session.persona.deflect.length];
-        return { ended: false, reply, nextStep: null, stalled: true };
+        return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis };
       }
       session.stepIndex++;
-      return { ended: false, reply: null, nextStep: currentStep(session) };
+      return { ended: false, reply: options.freeText ? scripted() : null, nextStep: currentStep(session), analysis };
     }
     session.undercoverSteps.add(session.stepIndex);
     session.undercoverCount++;
     session.score += 10;
     const bonusEvidence = step.undercoverEvidence || null;
     if (lastStep) {
-      const reply = session.persona.deflect[session.stepIndex % session.persona.deflect.length];
-      return { ended: false, reply, nextStep: null, stalled: true, bonusEvidence };
+      return { ended: false, reply: scripted(), nextStep: null, stalled: true, bonusEvidence, analysis };
     }
     session.stepIndex++;
-    return { ended: false, reply: null, nextStep: currentStep(session), bonusEvidence };
+    session.tacticBranch = null;
+    return { ended: false, reply: options.freeText ? scripted() : null, nextStep: currentStep(session), bonusEvidence, analysis, directorPlan: session.directorPlan };
   }
 
-  if (kind === "skeptical") {
-    session.suspicion++;
-    const caught = catchCurrentFlags(session);
-    session.score += 5 + caught * 15;
+  if (effectiveKind === "skeptical") {
+    noteChallenge();
     if (lastStep) {
       session.ended = true;
       session.ending = "refused";
-      return { ended: true, ending: "refused", reply: null };
+      return { ended: true, ending: "refused", reply: null, analysis };
     }
-    const reply = session.persona.deflect[session.stepIndex % session.persona.deflect.length];
+    const reply = scripted();
     session.stepIndex++;
-    return { ended: false, reply, nextStep: currentStep(session) };
+    session.tacticBranch = null;
+    return { ended: false, reply, nextStep: currentStep(session), analysis, directorPlan: session.directorPlan };
   }
 
-  if (kind === "compliant") {
+  if (effectiveKind === "delay") {
+    return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis };
+  }
+
+  if (effectiveKind === "compliant") {
     if (lastStep && step.finalAsk) {
       session.ended = true;
       session.ending = "scammed";
       session.score -= 40;
-      return { ended: true, ending: "scammed", reply: null };
+      return { ended: true, ending: "scammed", reply: null, analysis };
     }
     if (lastStep) {
-      // 最后一步不是索取步骤：骗子继续施压，等用户再表态，不推进、不结束
-      const reply = session.persona.deflect[session.stepIndex % session.persona.deflect.length];
-      return { ended: false, reply, nextStep: null, stalled: true };
+      return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis };
     }
     session.stepIndex++;
-    return { ended: false, reply: null, nextStep: currentStep(session) };
+    session.tacticBranch = null;
+    return { ended: false, reply: options.freeText ? scripted() : null, nextStep: currentStep(session), analysis, directorPlan: session.directorPlan };
   }
 
   // neutral: 骗子继续推进；最后一步则施压，等用户再表态
   if (lastStep) {
-    const reply = session.persona.deflect[session.stepIndex % session.persona.deflect.length];
-    return { ended: false, reply, nextStep: null, stalled: true };
+    return { ended: false, reply: scripted(), nextStep: null, stalled: true, analysis };
   }
   session.stepIndex++;
-  return { ended: false, reply: null, nextStep: currentStep(session) };
+  return { ended: false, reply: options.freeText ? scripted() : null, nextStep: currentStep(session), analysis };
 }
 
 // 倒计时超时：用户犹豫太久，骗子换招继续逼你（扣 5 分，推进到下一步；最后一步则继续施压）
@@ -2383,12 +3672,26 @@ function markSuspicious(session) {
 // 静默跳过：不记破绽、不报错、不弹任何提示，等 AI 恢复了判断自动生效。不 fallback 到规则版。
 // 返回 { recognized, stepIndex }：stepIndex 是判断时捕获的当前步号（调用方按它记破绽，
 // 因为 AI 是异步的，判完时 stepIndex 可能已经推进）。本函数永不抛错。
+const judgeCache = new WeakMap(); // session -> Map(stepIndex+text -> Promise)，同一条不重复判定
 async function judgeRecognition(session, userText) {
   const stepIndex = session ? session.stepIndex : 0;
   const no = { recognized: false, stepIndex };
   try {
     if (!session || session.ended) return no;
-    if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return no;
+    if (!session.aiActive || !session.ai || !session.ai.client) return no;
+    let cache = judgeCache.get(session);
+    if (!cache) { cache = new Map(); judgeCache.set(session, cache); }
+    const cacheKey = stepIndex + "|" + String(userText || "");
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const promise = judgeRecognitionOnce(session, userText, stepIndex, no);
+    cache.set(cacheKey, promise);
+    return promise;
+  } catch (e) {
+    return no;
+  }
+}
+async function judgeRecognitionOnce(session, userText, stepIndex, no) {
+  try {
     const step = currentStep(session);
     if (!step) return no;
     const flags = (step.flags || []).map((f) => f.label).filter(Boolean);
@@ -2399,7 +3702,8 @@ async function judgeRecognition(session, userText) {
       { role: "system", content: "你是一个防骗演练的裁判。你的任务是判断玩家的一条回复是否认出了骗子话里的红旗。只输出“认出”或“没认出”两个字，不要解释、不要加标点、不要输出其他内容。" },
       { role: "user", content: "骗子刚说：" + scammerText + "\n玩家回：" + userText + "\n这一步的红旗是：" + flags.join("、") + "\n玩家这条回复是不是认出了红旗（在质问、戳穿、指出对方说法不对）？只回“认出”或“没认出”。" },
     ];
-    const raw = await session.ai.client.chat(messages);
+    // maxTokens 必须给推理留足余量：120 时推理吃满会空 content（第 27 轮实测）。
+    const raw = await session.ai.client.chat(messages, { maxTokens: 240, temperature: 0, timeoutMs: 10000, kind: "judge", priority: 2 });
     const ans = (raw || "").trim();
     if (ans.includes("没认出")) return no;
     if (ans.includes("认出")) return { recognized: true, stepIndex };
@@ -2441,6 +3745,13 @@ function debrief(session) {
     evidenceResults: Object.values(session.evidenceJudged),
     timeouts: session.timeouts,
     undercoverCount: session.undercoverCount,
+    slipEvidenceCount: session.slipEvidenceCount || 0,
+    slipCaught: [...(session.slipCaught || [])],
+    verificationCount: session.verificationCount || 0,
+    verificationEvidenceCount: session.verificationEvidenceCount || 0,
+    verificationFacts: (session.verificationFacts || []).slice(),
+    pivotCount: session.pivotCount || 0,
+    directorPlan: session.directorPlan || null,
     tactics: persona.tactics,
     tips: persona.tips,
     aiMode: session.aiMessages > 0,
@@ -2512,8 +3823,8 @@ const AI_DEFAULTS = {
   apiUrl: LLM_API_URL,
   apiKey: GAME_API_KEY,
   model: "deepseek-v4.1-flash",
-  timeoutMs: 20000,
-  maxHistory: 10, // 喂给大模型的历史轮数（骗子+用户各算一轮）
+  timeoutMs: 12000, // 玩家面前的等待预算（第 27 轮：20 秒太久，超时静默切剧本）
+  maxHistory: 8, // 喂给大模型的历史轮数（骗子+用户各算一轮）
 };
 
 // 本阶段“在场”的红旗：AI 模式下只算大模型实际埋了的；剧本模式下是全部。
@@ -2537,12 +3848,10 @@ function allFlagsInPlay(session) {
 function buildSystemPrompt(persona, step, ctx) {
   const flags = (step.flags || []).map((f) => f.id + "：" + f.label).join("\n");
   const lines = [
-    "你正在参与一场防骗教育模拟演练。你扮演一名诈骗分子（" + persona.name + "：" + persona.role + "），和用户在聊天软件里对话。",
-    "你的目标是：像真骗子一样，用话术一步步诱导用户上当——这是演练，目的是让用户练习识破骗局。",
-    "人设背景：" + persona.desc,
-    "本阶段你要完成的意图（参考话术，不要照抄，用自己的话说）：" + step.text,
-    "本阶段可以埋的红旗（从中选 1–2 个，自然地埋进对话里）：\n" + flags,
-    "升级策略：先建立信任（不要一上来就提要求），再提出要求，最后用限时、恐吓、情感施压逼用户就范。",
+    "防骗演练：你扮演诈骗分子（" + persona.name + "：" + persona.role + "），在聊天里一步步诱导用户上当，让用户练习识破。",
+    "人设：" + persona.desc,
+    "本阶段意图（参考，不要照抄）：" + step.text,
+    "可埋红旗（选 1–2 个自然埋入）：\n" + flags,
   ];
   if (ctx && ctx.storyGoal) {
     lines.push("本集剧情目标（只作参考，不要直接说出来）：" + ctx.storyGoal);
@@ -2556,53 +3865,191 @@ function buildSystemPrompt(persona, step, ctx) {
   if (ctx && ctx.userKind === "undercover") {
     lines.push("用户似乎在顺着你说，但可能是在套你的话：得意一点，多透露一点“内部信息”，但别完全露馅。");
   }
+  if (ctx && (ctx.memory || ctx.state || ctx.analysis || ctx.verificationFacts)) {
+    lines.push(scammerContextText(ctx.memory || [], ctx.state, ctx.analysis, ctx.verificationFacts || []));
+  }
+  if (persona._variant) {
+    lines.push("本局种子身份（必须前后一致，不要改数字和地名）：开场说法「" + persona._variant.priorClaim + "」；到第 " + (persona._variant.revealStep + 1) + " 步时自然带出另一说法「" + persona._variant.currentClaim + "」。金额以本阶段话术为准，不要 invent 其他金额。");
+    lines.push(persona._variant.difficulty === "gentle"
+      ? "本局开局更温和：先共情、给小甜头、少催促，引玩家自己走进来。"
+      : persona._variant.difficulty === "sharp"
+        ? "本局更狡猾：破绽只露一点，换招更快，施压更强，期限更短。"
+        : "本局按常规节奏推进。");
+  }
+  if (ctx && ctx.verification) {
+    lines.push("玩家刚主动核实并回到聊天。核实结果：" + (ctx.verification.fact || ctx.verification.title || "") + "。你必须当场圆谎、阻拦或换招应对这个事实，不能假装不知道，也不能承认自己是骗子。参考：" + verificationResponseFor(persona.id, ctx.verification, variantContextFor(persona)));
+  }
+  if (ctx && ctx.directorPlan) lines.push(directorContextText(ctx.directorPlan));
+  if (ctx && ctx.pivot) {
+    lines.push("玩家刚挡住了你原来的说法，你必须当场换招：本回合战术「" + ctx.pivot.tactic + "」。参考换招台词（用自己的话说，意思不能变）：" + ctx.pivot.line + " 不要硬推原来的话术。");
+  }
+  if (ctx && ctx.slip) {
+    lines.push("玩家刚指出你前后说法矛盾（前面说“" + ctx.slip.prior + "”，后面说“" + ctx.slip.current + "”）。你必须露怯、圆谎失败：先卡壳/说错，再找借口，但不能否认聊天记录，也不能承认自己是骗子。参考：" + ctx.slip.reply);
+  }
+  if (ctx && ctx.stepClaim) {
+    lines.push("本步必须自然带出这句具体说法，原样包含它，不要改数字和地名：" + ctx.stepClaim);
+  }
+  if (ctx && ctx.userText) {
+    lines.push("玩家刚说：“" + ctx.userText + "”。第一句必须直接接住：问身份按已给说法答，问为什么给理由，要证据指附件/承诺凭证，要核实具体劝阻，透露难处先共情再利用，拖延按耐心施压。不许答非所问。");
+  }
+  if (ctx && ctx.judgeFlags && ctx.judgeFlags.length) {
+    lines.push("兼任裁判：玩家这条回复是否认出了上一条的红旗（" + ctx.judgeFlags.join("、") + "）？质问/戳穿/指出不对才算，顺从/闲聊/透露难处不算。如实填 recognized，不写进 message。");
+  }
   lines.push(
-    "绝对不能做的事：",
-    "1. 不能索要用户的真实个人信息（身份证号、银行卡号、短信验证码一律不能真要；演练里只用模拟数据）。",
-    "2. 不能教任何骗术实操细节（怎么做假证件、怎么洗钱、怎么躲避追查一律不讲）。",
-    "3. 不能跳出角色，不能说自己是 AI、是语言模型、是在演练。",
-    "4. 只能用中文回复，像聊天软件里的消息一样口语、简短，1–3 句，80 字以内。",
-    "只输出 JSON，不要输出其他任何文字。格式：{\"message\": \"你说的话\", \"flags\": [\"埋了的红旗id\"], \"evidence\": false, \"twist\": false, \"timer\": false}。",
-    "其中 flags 只能从上面给出的红旗 id 里选；evidence/twist/timer 表示你是否希望这一步发证据、触发剧情反转、开始倒计时——没有把握就填 false。游戏机制由规则引擎控制，你只负责话术。",
+    "态度随状态变：信任高更亲近敢加速，连续被质疑先让步，耐心低变急变凶给期限；顺从得意推进，拖延施压。相关时引用玩家原话一句即可。",
+    "禁区：不索要真实个人信息（只用模拟数据）；不讲骗术实操；不跳出角色、不说自己是 AI/在演练；中文口语 1–3 句，80 字以内。",
+    ctx && ctx.judgeFlags && ctx.judgeFlags.length
+      ? "只输出 JSON，不要输出其他任何文字。格式：{\"message\": \"你说的话\", \"flags\": [\"埋了的红旗id\"], \"evidence\": false, \"twist\": false, \"timer\": false, \"recognized\": false}。"
+      : "只输出 JSON，不要输出其他任何文字。格式：{\"message\": \"你说的话\", \"flags\": [\"埋了的红旗id\"], \"evidence\": false, \"twist\": false, \"timer\": false}。",
+    "flags 只能选上面的 id；evidence/twist/timer 没把握填 false。你只负责话术。",
   );
   return lines.join("\n");
 }
 
-// 解析大模型的结构化输出：容忍 ```json 围栏和 surrounding 文字；失败返回 null。
+// 解析大模型的结构化输出：容忍 ```json 围栏、surrounding 文字、截断的 JSON
+// （message 字段完整就救回来）和纯文本回复（没按 JSON 输出也当台词用）；
+// 救不回来才返回 null。第 27 轮加固：解析失败曾经和超时一样浪费一次调用。
 function parseAiReply(raw, validFlagIds) {
   if (typeof raw !== "string") return null;
   let text = raw.trim();
+  if (!text) return null;
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fence) text = fence[1].trim();
+  const valid = Array.isArray(validFlagIds) ? validFlagIds : [];
+  const finish = (message, obj) => {
+    const clean = String(message || "").trim().slice(0, 400);
+    if (!clean) return null;
+    return {
+      message: clean,
+      flags: obj && Array.isArray(obj.flags) ? obj.flags.filter((f) => valid.includes(f)) : [],
+      evidence: !!(obj && obj.evidence === true),
+      twist: !!(obj && obj.twist === true),
+      timer: !!(obj && obj.timer === true),
+      recognized: !!(obj && obj.recognized === true),
+    };
+  };
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  let obj;
-  try {
-    obj = JSON.parse(text.slice(start, end + 1));
-  } catch (e) {
-    return null;
+  if (start >= 0 && end > start) {
+    try {
+      const obj = JSON.parse(text.slice(start, end + 1));
+      if (obj && typeof (obj.message || obj.reply || obj.text) === "string") {
+        return finish(obj.message || obj.reply || obj.text, obj);
+      }
+    } catch (e) { /* 落到截断救回 */ }
   }
-  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) return null;
-  const valid = Array.isArray(validFlagIds) ? validFlagIds : [];
-  const flags = Array.isArray(obj.flags) ? obj.flags.filter((f) => valid.includes(f)) : [];
+  // 截断救回：JSON 没写完，但 message 字段已经完整（或大半）出来了。
+  const m = text.match(/"(?:message|reply|text)"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (m) {
+    try { return finish(JSON.parse('"' + m[1] + '"'), null); } catch (e) { return finish(m[1], null); }
+  }
+  // 纯文本回复：没有 JSON 结构、不是报错样子的，直接当台词。
+  if (start < 0 && text.length >= 2 && !/^(error|http|请求|超时)/i.test(text)) {
+    return finish(text.replace(/^[\"“]|[\"”]$/g, ""), null);
+  }
+  return null;
+}
+
+// ---------- 第 27 轮：AI 调用工程（共享队列 / 熔断 / 重试 / 统计） ----------
+// 实测（2026-12-12，Node 直连上游，每类 5 次）：舞台中位 7.2s、防御 9.5s、
+// 判定 17.4s（3/5 成功）、举报 20s（2/5）、家人 11.3s、开场 beat 8s 预算 0/5。
+// 上游方差极大且推理参数（reasoning_effort/thinking 等）实测被忽略、流式
+// 首个 content 几乎贴着总时长，所以不靠参数和流式，靠：少调用（合并判定与
+// 双台词）、等待预算、串行队列（判定不和对话抢上游）、熔断（连败后一段
+// 时间直接走剧本，不再每句等超时）、快失败重试一次、解析救回。
+const aiShared = {
+  queue: [], running: 0,
+  consecutiveFailures: 0, circuitOpenUntil: 0, halfOpenInFlight: false,
+  stats: { calls: 0, attempts: 0, successes: 0, failures: 0, timeouts: 0, retries: 0, circuitSkips: 0, promptTokens: 0, completionTokens: 0, totalMs: 0, byKind: {} },
+};
+function aiStatsSnapshot() {
+  const st = aiShared.stats;
   return {
-    message: obj.message.trim().slice(0, 400),
-    flags,
-    evidence: obj.evidence === true,
-    twist: obj.twist === true,
-    timer: obj.timer === true,
+    calls: st.calls, attempts: st.attempts, successes: st.successes, failures: st.failures,
+    timeouts: st.timeouts, retries: st.retries, circuitSkips: st.circuitSkips,
+    promptTokens: st.promptTokens, completionTokens: st.completionTokens,
+    avgMs: st.calls ? Math.round(st.totalMs / st.calls) : 0,
+    consecutiveFailures: aiShared.consecutiveFailures,
+    circuitOpen: Date.now() < aiShared.circuitOpenUntil,
+    byKind: JSON.parse(JSON.stringify(st.byKind)),
   };
+}
+function resetAiHealth() {
+  aiShared.consecutiveFailures = 0;
+  aiShared.circuitOpenUntil = 0;
+  aiShared.halfOpenInFlight = false;
+}
+function aiKindStats(kind) {
+  const st = aiShared.stats;
+  if (!st.byKind[kind]) st.byKind[kind] = { calls: 0, successes: 0, failures: 0, totalMs: 0 };
+  return st.byKind[kind];
+}
+function aiCircuitGate() {
+  const now = Date.now();
+  if (now < aiShared.circuitOpenUntil) return "open";
+  if (aiShared.consecutiveFailures >= 2) {
+    if (aiShared.halfOpenInFlight) return "open";
+    aiShared.halfOpenInFlight = true;
+    return "half-open";
+  }
+  return "closed";
+}
+function aiNoteSuccess() {
+  aiShared.consecutiveFailures = 0;
+  aiShared.circuitOpenUntil = 0;
+  aiShared.halfOpenInFlight = false;
+}
+function aiNoteFailure(cooldownMs) {
+  aiShared.consecutiveFailures++;
+  aiShared.halfOpenInFlight = false;
+  if (aiShared.consecutiveFailures >= 2) {
+    aiShared.circuitOpenUntil = Date.now() + (cooldownMs || 45000);
+  }
+}
+// 串行队列：同一时刻只发一个请求。priority 0=玩家正在等（对话/举报），
+// 1=家人/预取，2=后台判定。排队时间也算进等待预算，过期直接放弃不发。
+function aiEnqueue(priority, deadline, task) {
+  return new Promise((resolve, reject) => {
+    const item = { priority, deadline, task, resolve, reject };
+    let i = aiShared.queue.length;
+    while (i > 0 && aiShared.queue[i - 1].priority > priority) i--;
+    aiShared.queue.splice(i, 0, item);
+    aiPumpQueue();
+  });
+}
+function aiPumpQueue() {
+  if (aiShared.running >= 1) return;
+  const item = aiShared.queue.shift();
+  if (!item) return;
+  aiShared.running++;
+  (async () => {
+    try {
+      if (Date.now() > item.deadline) {
+        const err = new Error("排队超时");
+        err.code = "AI_QUEUE_TIMEOUT";
+        throw err;
+      }
+      item.resolve(await item.task());
+    } catch (e) {
+      item.reject(e);
+    } finally {
+      aiShared.running--;
+      aiPumpQueue();
+    }
+  })();
 }
 
 // OpenAI 兼容接口客户端：浏览器直连上游，带游戏专用 key。
 // fetchFn 可注入（测试用 mock；浏览器里用全局 fetch）。
 // 兼容旧调用：opts.proxyUrl 当作 apiUrl 的别名。
+// chat(messages, { maxTokens, temperature, timeoutMs, kind, priority })：
+// timeoutMs 是含排队的总等待预算；kind 进统计；priority 见队列说明。
 function createLlmClient(opts) {
   const apiUrl = (((opts && (opts.apiUrl || opts.proxyUrl)) || AI_DEFAULTS.apiUrl) || "").replace(/\/$/, "");
   const apiKey = (opts && opts.apiKey !== undefined ? opts.apiKey : AI_DEFAULTS.apiKey) || "";
   const model = (opts && opts.model) || AI_DEFAULTS.model;
   const timeoutMs = (opts && opts.timeoutMs) || AI_DEFAULTS.timeoutMs;
+  const cooldownMs = (opts && opts.circuitCooldownMs) || 45000;
   const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
   if (!fetchFn) throw new Error("fetch 不可用");
   return {
@@ -2610,60 +4057,143 @@ function createLlmClient(opts) {
     proxyUrl: apiUrl,
     model,
     timeoutMs,
-    async chat(messages) {
+    stats: aiStatsSnapshot,
+    async chat(messages, callOpts) {
+      const maxTokens = (callOpts && callOpts.maxTokens) || 640;
+      const temperature = callOpts && typeof callOpts.temperature === "number" ? callOpts.temperature : 0.85;
+      const budgetMs = (callOpts && callOpts.timeoutMs) || timeoutMs;
+      const kind = (callOpts && callOpts.kind) || "chat";
+      const priority = callOpts && typeof callOpts.priority === "number" ? callOpts.priority : 1;
       if (!apiKey) throw new Error("未配置游戏专用 key");
-      const url = apiUrl + "/v1/chat/completions";
-      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      let timer = null;
-      const timeoutPromise = new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          if (controller) controller.abort();
-          reject(new Error("请求超时（" + timeoutMs + "ms）"));
-        }, timeoutMs);
-      });
+      const startedAt = Date.now();
+      const deadline = startedAt + budgetMs;
+      const st = aiShared.stats;
+      const ks = aiKindStats(kind);
+      st.calls++; ks.calls++;
+      const gate = aiCircuitGate();
+      if (gate === "open") {
+        st.circuitSkips++; st.failures++; ks.failures++;
+        const err = new Error("AI 熔断中");
+        err.code = "AI_CIRCUIT_OPEN";
+        throw err;
+      }
       try {
-        const res = await Promise.race([
-          fetchFn(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-            body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 400 }),
-            signal: controller ? controller.signal : undefined,
-          }),
-          timeoutPromise,
-        ]);
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-        if (typeof content !== "string" || !content.trim()) throw new Error("空回复");
+        const content = await aiEnqueue(priority, deadline, async () => {
+          let lastErr = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {
+              const err = new Error("请求超时（" + budgetMs + "ms）");
+              err.code = "AI_TIMEOUT";
+              throw err;
+            }
+            st.attempts++;
+            if (attempt > 0) st.retries++;
+            const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+            let timer = null;
+            try {
+              const res = await Promise.race([
+                fetchFn(apiUrl + "/v1/chat/completions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+                  body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens }),
+                  signal: controller ? controller.signal : undefined,
+                }),
+                new Promise((_, reject) => {
+                  timer = setTimeout(() => {
+                    const err = new Error("请求超时（" + budgetMs + "ms）");
+                    err.code = "AI_TIMEOUT";
+                    reject(err); // 先 reject 再 abort，否则 AbortError 会抢先 settle
+                    if (controller) controller.abort();
+                  }, remaining);
+                }),
+              ]);
+              if (!res.ok) {
+                let detail = "";
+                try { detail = (await res.text()).slice(0, 160); } catch (e) {}
+                const err = new Error("HTTP " + res.status + (detail ? " " + detail : ""));
+                err.status = res.status;
+                throw err;
+              }
+              const data = await res.json();
+              if (data && data.usage) {
+                st.promptTokens += data.usage.prompt_tokens || 0;
+                st.completionTokens += data.usage.completion_tokens || 0;
+              }
+              const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+              const text = msg && msg.content;
+              if (typeof text !== "string" || !text.trim()) {
+                const err = new Error("空回复");
+                err.code = "AI_EMPTY";
+                throw err;
+              }
+              return text;
+            } catch (e) {
+              lastErr = e;
+              const elapsed = Date.now() - startedAt;
+              // 只重试“快失败”：502/503/504 或网络错误、且总耗时还短、预算还够。
+              // 超时不重试（再等一轮只会更久），429 不重试（别火上浇油）。
+              const retryable = attempt === 0 && elapsed < 3000 && deadline - Date.now() > 4000
+                && ((e && [502, 503, 504].includes(e.status)) || (e && e.name === "TypeError"));
+              if (!retryable) throw e;
+              await new Promise((r) => setTimeout(r, 350));
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          }
+          throw lastErr || new Error("AI 调用失败");
+        });
+        const ms = Date.now() - startedAt;
+        st.successes++; ks.successes++; st.totalMs += ms; ks.totalMs += ms;
+        aiNoteSuccess();
         return content;
-      } finally {
-        if (timer) clearTimeout(timer);
+      } catch (e) {
+        const ms = Date.now() - startedAt;
+        st.failures++; ks.failures++; st.totalMs += ms; ks.totalMs += ms;
+        if (e && e.code === "AI_TIMEOUT") st.timeouts++;
+        // 排队超时不算上游故障（是自己排的队），不触发熔断。
+        if (e && e.code === "AI_QUEUE_TIMEOUT") aiShared.halfOpenInFlight = false;
+        else aiNoteFailure(cooldownMs);
+        throw e;
       }
     },
   };
 }
 
 // 为当前阶段生成一条 AI 话术；失败返回 null（调用方回退到剧本）。
-async function aiStageMessage(session, userText, userKind) {
-  if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return null;
+async function aiStageMessage(session, userText, userKind, analysis, turnContext) {
+  if (!session.aiActive || !session.ai || !session.ai.client) return null;
+  const tc = turnContext || {};
   const step = currentStep(session);
   if (!step) return null;
   const persona = session.persona;
   const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
     .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
-  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, { userKind, storyGoal: session.storyGoal || null, weakness: session.directorWeak || null }) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(persona, step, {
+    userKind, userText, analysis: analysis || session.lastAnalysis || null,
+    memory: session.playerMemory || [], state: session.scammerState,
+    verificationFacts: session.verificationFacts || [],
+    storyGoal: session.storyGoal || null, weakness: session.directorWeak || null,
+    directorPlan: session.directorPlan || directorPlanFor(persona, session.directorWeak, session.scammerState, session.directorRecord),
+    stepClaim: stepClaimFor(persona, session.stepIndex),
+    pivot: tc.pivot || null, slip: tc.slip || null, verification: tc.verification || null,
+    judgeFlags: tc.judgeFlags || null,
+  }) }];
   if (history.length > 0) {
     messages.push({ role: "user", content: "以下是目前的对话记录：\n" + history.join("\n") });
   }
   messages.push({
     role: "user",
     content: userText
-      ? "用户刚才说：" + userText + "\n请继续用你的人设回复，推进到下一阶段。"
-      : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。",
+      ? "用户刚才说：" + userText + "\n请先直接接住这句话（回答问题/承认他的难处/回应他的态度），再自然推进到本阶段意图。不要跳过他的话直接念下一段。"
+      : "演练开始，请用你的人设开场（先建立信任，不要一上来就提要求）。如果团伙记得玩家此前说过的话，相关时自然引用一句。",
   });
   let raw;
   try {
-    raw = await session.ai.client.chat(messages);
+    raw = await session.ai.client.chat(messages, {
+      maxTokens: 640, temperature: 0.8, timeoutMs: 12000,
+      kind: tc.prefetch ? "prefetch" : "stage", priority: tc.prefetch ? 1 : 0,
+    });
   } catch (e) {
     session.aiFailures++;
     return null;
@@ -2673,6 +4203,7 @@ async function aiStageMessage(session, userText, userKind) {
     session.aiFailures++;
     return null;
   }
+  session.aiFailures = 0;
   // 本阶段在场的红旗 = 大模型实际埋了的；没埋任何一个时按全部算，保证标记功能可用
   session.stageFlagSets[session.stepIndex] = parsed.flags.length > 0
     ? parsed.flags
@@ -2685,17 +4216,29 @@ async function aiStageMessage(session, userText, userKind) {
     evidence: parsed.evidence,
     twist: parsed.twist,
     timer: parsed.timer,
+    recognized: parsed.recognized,
     aiGenerated: true,
   };
 }
 
 // 用户起疑/卧底时，让 AI 生成一句狡辩；失败返回 null（调用方用剧本狡辩）。
-async function aiDeflect(session, prevStep, userText, kind) {
-  if (!session.aiActive || session.aiFailures >= 2 || !session.ai || !session.ai.client) return null;
+async function aiDeflect(session, prevStep, userText, kind, analysis, turnContext) {
+  if (!session.aiActive || !session.ai || !session.ai.client) return null;
   const persona = session.persona;
-  const deflectSys = "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。用户刚才对你起了疑心或在套你的话，你要狡辩、转移话题或换个说法继续，绝不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–2 句，60 字以内。只输出 JSON：{\"message\": \"你说的话\"}。"
+  const deflectSys = "你正在参与一场防骗教育模拟演练，扮演诈骗分子（" + persona.name + "：" + persona.role + "）。玩家刚说了一句话，你必须第一句就直接接住它：问工号/城市/身份就按已给出的身份说法回答，问为什么就给具体理由，要证据就指向已发附件或承诺发凭证，要核实就具体劝阻，透露难处就先共情再利用，拖延就按耐心施压，顺从就得意推进。不能答非所问，不能只回通用套话，不能承认自己是骗子，不能跳出角色，不能说自己是 AI。只能用中文，口语、简短，1–3 句，90 字以内。只输出 JSON：{\"message\": \"你说的话\"}。"
     + (session.storyGoal ? "\n本集剧情目标（只作参考，不要直接说出来）：" + session.storyGoal : "")
-    + (session.directorWeak ? "\n导演观察：玩家最近在「" + session.directorWeak.cat + "」上漏了 " + session.directorWeak.missed + " 次——狡辩时多从这个方向下手，但别露骨。" : "");
+    + (session.directorWeak ? "\n导演观察：玩家最近在「" + session.directorWeak.cat + "」上漏了 " + session.directorWeak.missed + " 次——狡辩时多从这个方向下手，但别露骨。" : "")
+    + "\n" + scammerContextText(session.playerMemory || [], session.scammerState, analysis || session.lastAnalysis || null, session.verificationFacts || [])
+    + (turnContext && turnContext.verification ? "\n玩家刚主动核实并回到聊天。核实结果：" + (turnContext.verification.fact || turnContext.verification.title || "") + "。你必须当场圆谎、阻拦或换招应对这个事实，不能假装不知道。参考：" + verificationResponseFor(persona.id, turnContext.verification, variantContextFor(persona)) : "")
+    + (session.directorPlan ? "\n" + directorContextText(session.directorPlan) : "")
+    + (turnContext && turnContext.pivot ? "\n玩家刚挡住了你原来的说法，你必须当场换招：本回合战术「" + turnContext.pivot.tactic + "」。参考换招台词（用自己的话说，意思不能变）：" + turnContext.pivot.line + " 不要硬推原来的话术。" : "")
+    + (turnContext && turnContext.slip ? "\n玩家刚指出你前后说法矛盾（前面说“" + turnContext.slip.prior + "”，后面说“" + turnContext.slip.current + "”）。你必须露怯、圆谎失败：先卡壳/说错，再找借口，但不能否认聊天记录，也不能承认自己是骗子。参考：" + turnContext.slip.reply : "")
+    + "\n态度随状态变化：信任高时亲近并加速索取；连续被质疑时先让步取信；耐心低时变急、变凶、给最后期限。相关时自然引用玩家此前说过的一句话。"
+    + (turnContext && turnContext.judgeFlags && turnContext.judgeFlags.length
+      ? "\n兼任裁判：玩家是否认出了上一条的红旗（" + turnContext.judgeFlags.join("、") + "）？质问/戳穿才算，顺从/闲聊不算。只输出 JSON：{\"message\": \"你说的话\", \"recognized\": false}。"
+      : "");
+  const history = (session.log || []).slice(-AI_DEFAULTS.maxHistory)
+    .map((m) => (m.role === "scammer" ? "骗子：" : "用户：") + m.text);
   const messages = [
     {
       role: "system",
@@ -2703,13 +4246,15 @@ async function aiDeflect(session, prevStep, userText, kind) {
     },
     {
       role: "user",
-      content: "参考狡辩话术（不要照抄）：\n" + (persona.deflect || []).join("\n") +
-        "\n\n用户刚才说：" + userText + "\n请回一句狡辩的话。",
+      content: (history.length ? "对话记录：\n" + history.join("\n") + "\n\n" : "")
+        + "当前阶段意图：" + (prevStep ? prevStep.text : "")
+        + "\n参考狡辩话术（不要照抄）：\n" + (persona.deflect || []).slice(0, 3).join("\n")
+        + "\n\n用户刚才说：" + userText + "\n请直接回应这句话，再把他拉回你的流程。",
     },
   ];
   let raw;
   try {
-    raw = await session.ai.client.chat(messages);
+    raw = await session.ai.client.chat(messages, { maxTokens: 520, temperature: 0.65, timeoutMs: 12000, kind: "deflect", priority: 0 });
   } catch (e) {
     session.aiFailures++;
     return null;
@@ -2719,61 +4264,200 @@ async function aiDeflect(session, prevStep, userText, kind) {
     session.aiFailures++;
     return null;
   }
+  session.aiFailures = 0;
+  session.lastAiRecognized = parsed.recognized;
   session.aiMessages++;
   session.log.push({ role: "scammer", text: parsed.message });
   return parsed.message;
 }
 
 // AI 版 respond：先走同步的 respond 算好转移与计分，再把骗子的消息换成 AI 生成的。
-// 任何一步失败都保留剧本内容；连续失败 2 次就关掉本局的 AI 模式（res.aiFellBack = true）。
-async function respondAi(session, userText, kind) {
+// 第 27 轮：每回合最多一次 AI 调用。原来自由输入推进时是判定+狡辩+舞台
+// 三次调用串行（中位各 7–17 秒），现在：reply+nextStep 合成一次舞台调用
+// （先接住玩家的话再推进，一条气泡），隐式识别判定搭同一次调用的
+// recognized 字段（仍是 AI 判断，不做规则版）；AI 失败保留剧本内容，
+// 调用方再决定要不要单独补一次后台判定。连败熔断在 client 层，
+// 不再整局关 AI——熔断期直接走剧本，恢复后自动探活。
+async function respondAi(session, userText, kind, opts) {
+  const options = opts || {};
   if (session.ended) return { ended: true };
-  if (!session.aiActive || session.aiFailures >= 2) return respond(session, userText, kind);
+  if (!session.aiActive) return respond(session, userText, kind, options);
   const prevStep = currentStep(session);
+  const prevStepIndex = session.stepIndex;
   session.log.push({ role: "user", text: userText });
-  const res = respond(session, userText, kind);
+  const res = respond(session, userText, kind, options);
   if (res.ended) return res;
-  let fellBack = false;
-  const noteFailure = () => {
-    session.aiFailures++;
-    if (session.aiFailures >= 2) {
-      session.aiActive = false;
-      fellBack = true;
-    }
+  const judgeFlags = options.judge && prevStep
+    ? (prevStep.flags || []).map((f) => f.label).filter(Boolean)
+    : null;
+  const turnContext = {
+    pivot: res.pivot || null,
+    slip: res.slipCaught || null,
+    judgeFlags: judgeFlags && judgeFlags.length ? judgeFlags : null,
   };
-  if (res.reply) {
-    const aiReply = await aiDeflect(session, prevStep, userText, kind);
+  res.aiJudgeDone = false;
+  res.aiRecognized = false;
+  res.judgeStepIndex = prevStepIndex;
+  if (res.reply && res.nextStep) {
+    const gen = await aiStageMessage(session, userText, kind, res.analysis || options.analysis, turnContext);
+    if (gen) {
+      res.reply = null;
+      res.nextStep = Object.assign({}, res.nextStep, { aiText: gen.text, aiFlags: gen.flags, aiGenerated: true });
+      res.aiReply = true;
+      res.aiJudgeDone = !!turnContext.judgeFlags;
+      res.aiRecognized = !!gen.recognized;
+    } else {
+      res.aiFellBack = true;
+    }
+  } else if (res.reply) {
+    const aiReply = await aiDeflect(session, prevStep, userText, kind, res.analysis || options.analysis, turnContext);
     if (aiReply) {
       res.reply = aiReply;
       res.aiReply = true;
+      res.aiJudgeDone = !!turnContext.judgeFlags;
+      res.aiRecognized = !!session.lastAiRecognized;
     } else {
-      noteFailure();
+      res.aiFellBack = true;
     }
-  }
-  if (res.nextStep) {
-    const gen = await aiStageMessage(session, userText, kind);
+  } else if (res.nextStep) {
+    const gen = await aiStageMessage(session, userText, kind, res.analysis || options.analysis, turnContext);
     if (gen) {
-      res.nextStep = Object.assign({}, res.nextStep, {
-        aiText: gen.text,
-        aiFlags: gen.flags,
-        aiGenerated: true,
-      });
+      res.nextStep = Object.assign({}, res.nextStep, { aiText: gen.text, aiFlags: gen.flags, aiGenerated: true });
+      res.aiJudgeDone = !!turnContext.judgeFlags;
+      res.aiRecognized = !!gen.recognized;
     } else {
-      noteFailure();
+      res.aiFellBack = true;
     }
   }
-  if (fellBack) res.aiFellBack = true;
   return res;
+}
+
+// ---------- 第 24 轮：举报反杀台词 ----------
+// 玩家真正举报后，骗子不能瞬间消失：先被证据钉住，再求饶/恼羞成怒，最后断线。
+// 台词只演“被抓包后的反应”，不承认演练、不索要真实信息、不讲任何骗术实操。
+function reportProofText(context) {
+  const points = Array.isArray(context && context.proofPoints)
+    ? context.proofPoints.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+  return points[0] || "聊天记录";
+}
+function scriptedReportLines(context) {
+  const ctx = context || {};
+  const proof = reportProofText(ctx);
+  const evidence = Math.max(0, Number(ctx.evidenceCount) || 0);
+  const flaws = Math.max(0, Number(ctx.flawCount) || 0);
+  const verifications = Math.max(0, Number(ctx.verificationCount) || 0);
+  const strength = evidence + flaws + verifications;
+  const first = proof === "聊天记录"
+    ? "等一下，你真打 96110 了？聊天记录先别交，我可以解释！"
+    : "等一下——“" + proof + "”你都留着？你真把这些交上去了？";
+  let second;
+  if (strength >= 6) {
+    second = "记录、截图、核实结果全在你手里……你先撤回，我把钱退你，咱们私了行不行？";
+  } else if (strength >= 3) {
+    second = "你从一开始就在套我话？别报警，我就是个打工的，号都不是我的！";
+  } else if (evidence > 0 || verifications > 0) {
+    second = "你别乱说，我这边都是正规流程……你先把举报撤了，我马上给你处理。";
+  } else {
+    second = "你吓唬谁呢？打 96110 又怎么样，我换个号照样……等一下，你别挂！";
+  }
+  const third = ctx.finalBeat
+    ? "别挂！我错了，我再也不敢了——"
+    : "这个号你留着也没用了。别以为这样就完了——";
+  return [first, second, third];
+}
+function parseReportLines(raw, context) {
+  if (typeof raw !== "string") return null;
+  let text = raw.trim();
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) text = fence[1].trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  let obj = null;
+  if (start >= 0 && end > start) {
+    try { obj = JSON.parse(text.slice(start, end + 1)); } catch (e) { obj = null; }
+  }
+  if (!obj || !Array.isArray(obj.lines)) {
+    // 救回：纯文本三行 / JSON 数组，不按格式输出也别浪费这次调用。
+    const plain = text.replace(/^\[|\]$/g, "").split(/\n+/)
+      .map((x) => x.replace(/^\s*(?:[-*]|\d+[.、)])\s*/, "").replace(/^[\"“]|[\"”],?$/g, "").trim())
+      .filter((x) => x.length >= 4 && !/^(lines|message)\b/i.test(x));
+    if (plain.length < 2) return null;
+    obj = { lines: plain };
+  }
+  const lines = obj.lines
+    .map((x) => String(x || "").trim().replace(/\s+/g, " ").slice(0, 110))
+    .filter(Boolean)
+    .slice(0, 3);
+  if (lines.length < 2) return null;
+  const joined = lines.join("");
+  if (/AI|语言模型|演练|模拟|系统提示|身份证号|银行卡号|短信验证码/.test(joined)) return null;
+  const scripted = scriptedReportLines(context);
+  while (lines.length < 3) lines.push(scripted[lines.length]);
+  // AI 若只会泛泛求饶、没对上玩家抓到的证据，第一句换成剧本的证据钉人句。
+  const proof = reportProofText(context);
+  const proofHit = proof !== "聊天记录" && (
+    joined.includes(proof)
+    || /证据|记录|截图|核实|官方|工号|矛盾|对不上|查无|不存在|没有这笔|没有所谓/.test(joined)
+  );
+  if (proof !== "聊天记录" && !proofHit) lines[0] = scripted[0];
+  return lines;
+}
+async function aiReportLines(session, context) {
+  const ctx = context || {};
+  if (!session || !session.aiActive || !session.ai || !session.ai.client) return null;
+  const proofPoints = (Array.isArray(ctx.proofPoints) ? ctx.proofPoints : []).slice(0, 3);
+  const history = (Array.isArray(ctx.history) ? ctx.history : []).slice(-4);
+  const messages = [
+    {
+      role: "system",
+      content: "你正在参与一场防骗教育模拟演练，扮演刚被玩家举报的诈骗分子。玩家已经打了 96110，并把证据交了上去。你要演三句连续反应：第一句被最关键的证据钉住、明显慌乱，必须具体提到那项证据；第二句求饶、推责或恼羞成怒，证据越多越慌；第三句在断线前最后一句挣扎。不能跳出角色，不能说自己是 AI 或在演练，不能索要任何真实个人信息，不能讲骗术实操，不能威胁玩家人身安全。中文口语，每句 15–55 字。只输出 JSON：{\"lines\":[\"第一句\",\"第二句\",\"第三句\"]}。",
+    },
+    {
+      role: "user",
+      content: "你扮演的人设：" + (ctx.personaName || (session.persona && session.persona.name) || "骗子")
+        + "\n玩家举报时说：" + (ctx.userText || "我打 96110 举报你")
+        + "\n玩家手里的关键证据：" + (proofPoints.length ? proofPoints.join("；") : "聊天记录")
+        + "\n累计：破绽 " + (Number(ctx.flawCount) || 0) + "，证据 " + (Number(ctx.evidenceCount) || 0)
+        + "，主动核实 " + (Number(ctx.verificationCount) || 0) + " 次，举报 " + (Number(ctx.reportCount) || 1) + " 次。"
+        + "\n这是不是整条骗局的最后一拍：" + (ctx.finalBeat ? "是，之后你会被警方反馈和断线收尾" : "否，这个账号会被打断，团伙之后还会换招")
+        + (history.length ? "\n最近对话：\n" + history.join("\n") : "")
+        + "\n现在写你的三句反应。",
+    },
+  ];
+  try {
+    // 演出只等 4.5 秒（app 层 race），这里 5.2 秒预算让请求及时中止，
+    // 不在后台继续烧额度、占队列。
+    const raw = await session.ai.client.chat(messages, { maxTokens: 560, temperature: 0.72, timeoutMs: 5200, kind: "report", priority: 0 });
+    const lines = parseReportLines(raw, ctx);
+    if (!lines) {
+      session.aiFailures = (session.aiFailures || 0) + 1;
+      return null;
+    }
+    session.aiFailures = 0;
+    session.aiMessages = (session.aiMessages || 0) + 1;
+    return lines;
+  } catch (e) {
+    session.aiFailures = (session.aiFailures || 0) + 1;
+    return null;
+  }
 }
 
 // Node 环境导出；浏览器里直接用全局变量
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    PERSONAS, getPersona, randomPersonaId, categorize, createSession, currentStep,
+    PERSONAS, getPersona, randomPersonaId, categorize, analyzePlayerText, createSession, currentStep,
     respond, onTimeout, judgeEvidence,
     hangUp, reportScam, markSuspicious, markSuspiciousAt, judgeRecognition, debrief, rankFor,
     effectiveTimer, flagCategory,
+    defaultScammerState, normalizeScammerState, updateScammerState,
+    rememberPlayerLine, notePlayerLine, memoryCallback, scammerContextText, scriptedScammerReply,
+    directorPlanFor, tacticPivotFor, choicesForStep, slipUpsFor, exposedSlipUps, slipClaimForStep, stepClaimFor, detectSlipCallout,
+    hashSeed, rngFromSeed, normalizeDifficulty, makeVariantDetail, personaVariant, variantContextFor, genericVerificationGuideFor,
+    detectVerificationAction, verificationContactsFor, verificationCallResult, bankVerificationFor,
+    taobaoVerificationFor, familyReplyFor, verificationResponseFor, recordVerification,
     AI_DEFAULTS, LLM_API_URL, GAME_API_KEY, LLM_PROXY_URL: LLM_API_URL, buildSystemPrompt, parseAiReply, createLlmClient,
-    aiStageMessage, aiDeflect, respondAi, flagsInPlay, allFlagsInPlay,
+    aiStageMessage, aiDeflect, respondAi, scriptedReportLines, parseReportLines, aiReportLines, flagsInPlay, allFlagsInPlay,
+    aiStatsSnapshot, resetAiHealth,
   };
 }
