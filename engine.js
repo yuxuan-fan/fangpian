@@ -4889,17 +4889,108 @@ function parseAiReply(raw, validFlagIds) {
 const aiShared = {
   queue: [], running: 0,
   consecutiveFailures: 0, circuitOpenUntil: 0, halfOpenInFlight: false,
-  stats: { calls: 0, attempts: 0, successes: 0, failures: 0, timeouts: 0, retries: 0, circuitSkips: 0, promptTokens: 0, completionTokens: 0, totalMs: 0, byKind: {} },
+  stats: { calls: 0, attempts: 0, successes: 0, failures: 0, timeouts: 0, retries: 0, circuitSkips: 0, budgetSkips: 0, rateSkips: 0, dailySkips: 0, promptTokens: 0, completionTokens: 0, estimatedTokens: 0, totalMs: 0, byKind: {} },
+  // 第 37 轮额度守卫计数：session=本次打开页面，recent=滚动 60 秒窗口，
+  // daily=本机浏览器当天（localStorage 持久化，跨刷新累计）。
+  budget: { sessionCalls: 0, sessionTokens: 0, recent: [], dailyDate: null, dailyCalls: 0, dailyTokens: 0, dailyLoaded: false },
 };
+// 额度上限（第 37 轮）：正常一局约 21 次调用 / 1.5 万 token（第 27 轮实测），
+// 会话上限取约 2 倍，正常玩家打不完；分钟级限速防脚本连打；日级软上限
+// 防同一浏览器整天刷。任一触发都静默切剧本（抛带 code 的错误，调用方
+// 本来就有剧本兜底），无错误 UI、不触发熔断。注意：这只是客户端自律，
+// 挡不住扒 key 的人——key 本身必须低额度、可撤销，见 README 安全章节。
+const AI_BUDGET_DEFAULTS = {
+  sessionCalls: 42, sessionTokens: 30000,
+  minuteCalls: 20,
+  dailyCalls: 240, dailyTokens: 180000,
+};
+const AI_BUDGET_KEY = "fangpian_ai_budget_v1";
+function aiBudgetToday() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function aiBudgetLoadDaily() {
+  const b = aiShared.budget;
+  const today = aiBudgetToday();
+  if (b.dailyLoaded && b.dailyDate === today) return;
+  b.dailyLoaded = true;
+  b.dailyDate = today;
+  b.dailyCalls = 0;
+  b.dailyTokens = 0;
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(AI_BUDGET_KEY) : null;
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved && saved.date === today) {
+        b.dailyCalls = Math.max(0, Number(saved.calls) || 0);
+        b.dailyTokens = Math.max(0, Number(saved.tokens) || 0);
+      }
+    }
+  } catch (e) { /* 存档损坏就从 0 开始，不白屏 */ }
+}
+function aiBudgetSaveDaily() {
+  const b = aiShared.budget;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(AI_BUDGET_KEY, JSON.stringify({ date: b.dailyDate, calls: b.dailyCalls, tokens: b.dailyTokens }));
+    }
+  } catch (e) {}
+}
+// 返回拦截原因 code，null 表示放行。顺序：日级 → 会话 → 分钟限速，
+// 设置页提示时优先说“今日额度用完”。
+function aiBudgetCheck(limits) {
+  const b = aiShared.budget;
+  aiBudgetLoadDaily();
+  if (b.dailyCalls >= limits.dailyCalls || b.dailyTokens >= limits.dailyTokens) return "AI_DAILY_LIMIT";
+  if (b.sessionCalls >= limits.sessionCalls || b.sessionTokens >= limits.sessionTokens) return "AI_BUDGET_EXCEEDED";
+  const cutoff = Date.now() - 60000;
+  b.recent = b.recent.filter((t) => t > cutoff);
+  if (b.recent.length >= limits.minuteCalls) return "AI_RATE_LIMITED";
+  return null;
+}
+function aiBudgetRecordCall() {
+  const b = aiShared.budget;
+  aiBudgetLoadDaily();
+  b.sessionCalls++;
+  b.dailyCalls++;
+  b.recent.push(Date.now());
+  aiBudgetSaveDaily();
+}
+function aiBudgetRecordTokens(n, estimated) {
+  const b = aiShared.budget;
+  const tokens = Math.max(0, Math.round(Number(n) || 0));
+  if (!tokens) return;
+  aiBudgetLoadDaily();
+  b.sessionTokens += tokens;
+  b.dailyTokens += tokens;
+  if (estimated) aiShared.stats.estimatedTokens += tokens;
+  aiBudgetSaveDaily();
+}
+function aiBudgetSnapshot(limits) {
+  const lim = Object.assign({}, AI_BUDGET_DEFAULTS, limits || {});
+  const b = aiShared.budget;
+  aiBudgetLoadDaily();
+  const cutoff = Date.now() - 60000;
+  return {
+    limits: lim,
+    sessionCalls: b.sessionCalls, sessionTokens: b.sessionTokens,
+    minuteCalls: b.recent.filter((t) => t > cutoff).length,
+    dailyDate: b.dailyDate, dailyCalls: b.dailyCalls, dailyTokens: b.dailyTokens,
+    sessionExhausted: b.sessionCalls >= lim.sessionCalls || b.sessionTokens >= lim.sessionTokens,
+    dailyExhausted: b.dailyCalls >= lim.dailyCalls || b.dailyTokens >= lim.dailyTokens,
+  };
+}
 function aiStatsSnapshot() {
   const st = aiShared.stats;
   return {
     calls: st.calls, attempts: st.attempts, successes: st.successes, failures: st.failures,
     timeouts: st.timeouts, retries: st.retries, circuitSkips: st.circuitSkips,
-    promptTokens: st.promptTokens, completionTokens: st.completionTokens,
+    budgetSkips: st.budgetSkips, rateSkips: st.rateSkips, dailySkips: st.dailySkips,
+    promptTokens: st.promptTokens, completionTokens: st.completionTokens, estimatedTokens: st.estimatedTokens,
     avgMs: st.calls ? Math.round(st.totalMs / st.calls) : 0,
     consecutiveFailures: aiShared.consecutiveFailures,
     circuitOpen: Date.now() < aiShared.circuitOpenUntil,
+    budget: aiBudgetSnapshot(),
     byKind: JSON.parse(JSON.stringify(st.byKind)),
   };
 }
@@ -4979,6 +5070,7 @@ function createLlmClient(opts) {
   const model = (opts && opts.model) || AI_DEFAULTS.model;
   const timeoutMs = (opts && opts.timeoutMs) || AI_DEFAULTS.timeoutMs;
   const cooldownMs = (opts && opts.circuitCooldownMs) || 45000;
+  const budgetLimits = Object.assign({}, AI_BUDGET_DEFAULTS, (opts && opts.budget) || {});
   const fetchFn = (opts && opts.fetchFn) || (typeof fetch !== "undefined" ? fetch : null);
   if (!fetchFn) throw new Error("fetch 不可用");
   return {
@@ -4998,6 +5090,18 @@ function createLlmClient(opts) {
       const deadline = startedAt + budgetMs;
       const st = aiShared.stats;
       const ks = aiKindStats(kind);
+      // 第 37 轮额度守卫：超限直接抛带 code 的错误，调用方静默切剧本。
+      // 不计入 calls/failures、不触发熔断，单独记 skip 计数。
+      const budgetBlock = aiBudgetCheck(budgetLimits);
+      if (budgetBlock) {
+        if (budgetBlock === "AI_DAILY_LIMIT") st.dailySkips++;
+        else if (budgetBlock === "AI_RATE_LIMITED") st.rateSkips++;
+        else st.budgetSkips++;
+        const err = new Error("AI 额度防护：" + budgetBlock);
+        err.code = budgetBlock;
+        throw err;
+      }
+      aiBudgetRecordCall();
       st.calls++; ks.calls++;
       const gate = aiCircuitGate();
       if (gate === "open") {
@@ -5045,12 +5149,19 @@ function createLlmClient(opts) {
                 throw err;
               }
               const data = await res.json();
-              if (data && data.usage) {
-                st.promptTokens += data.usage.prompt_tokens || 0;
-                st.completionTokens += data.usage.completion_tokens || 0;
-              }
               const msg = data && data.choices && data.choices[0] && data.choices[0].message;
               const text = msg && msg.content;
+              if (data && data.usage && (data.usage.prompt_tokens || data.usage.completion_tokens)) {
+                st.promptTokens += data.usage.prompt_tokens || 0;
+                st.completionTokens += data.usage.completion_tokens || 0;
+                aiBudgetRecordTokens((data.usage.prompt_tokens || 0) + (data.usage.completion_tokens || 0), false);
+              } else {
+                // 上游没给 usage 时按字符数粗估 token（中文约 2 字 1 token），
+                // 宁可高估也别让预算守卫形同虚设；估算量单独记账可查。
+                const est = Math.ceil(JSON.stringify(messages).length / 2)
+                  + Math.ceil(String(text || "").length / 2);
+                aiBudgetRecordTokens(est, true);
+              }
               if (typeof text !== "string" || !text.trim()) {
                 const err = new Error("空回复");
                 err.code = "AI_EMPTY";
@@ -5390,6 +5501,6 @@ if (typeof module !== "undefined" && module.exports) {
     taobaoVerificationFor, familyReplyFor, verificationResponseFor, recordVerification,
     AI_DEFAULTS, LLM_API_URL, GAME_API_KEY, LLM_PROXY_URL: LLM_API_URL, buildSystemPrompt, parseAiReply, createLlmClient,
     aiStageMessage, aiDeflect, respondAi, scriptedReportLines, parseReportLines, aiReportLines, flagsInPlay, allFlagsInPlay,
-    aiStatsSnapshot, resetAiHealth,
+    aiStatsSnapshot, resetAiHealth, aiBudgetSnapshot, AI_BUDGET_DEFAULTS,
   };
 }

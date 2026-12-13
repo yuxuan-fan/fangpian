@@ -203,13 +203,22 @@ function buildAiSessionOpts() {
   return client ? { enabled: true, client } : null;
 }
 try { window.__fangpianAiStats = () => aiStatsSnapshot(); } catch (e) {}
+try { window.__fangpianAiBudget = () => aiBudgetSnapshot(); } catch (e) {}
 function renderAiSettings() {
   const s = getAiSettings();
   $("aiToggle").checked = s.enabled;
   // 分组脚注常显：开/关两种状态的说明文字都在这里，不再整体隐藏
   const st = $("aiStatus");
   if (!s.enabled) st.textContent = "AI 模式已关闭：现在玩的是剧本模式。打开上方开关可恢复 AI 对话。";
-  else st.textContent = "✓ AI 模式已开启（默认开启）：AI 由游戏专用 API 提供，无需填写。";
+  else {
+    // 第 37 轮额度守卫状态：超限时如实告诉玩家现在是剧本模式，
+    // 语气平常不吓人，玩法本身不受影响。
+    let budget = null;
+    try { budget = aiBudgetSnapshot(); } catch (e) {}
+    if (budget && budget.dailyExhausted) st.textContent = "AI 模式已开启：今日 AI 额度已用完，今天先玩剧本模式，明天自动恢复。";
+    else if (budget && budget.sessionExhausted) st.textContent = "AI 模式已开启：本次 AI 额度已用完，先玩剧本模式，重新打开页面可恢复。";
+    else st.textContent = "✓ AI 模式已开启（默认开启）：AI 由游戏专用 API 提供，无需填写。";
+  }
 }
 
 // ---------- 屏幕切换 / 状态栏时钟 ----------
@@ -251,7 +260,16 @@ function todayStr() { return new Date().toISOString().slice(0, 10); }
 function loadWallet() {
   try {
     const raw = localStorage.getItem(WALLET_KEY);
-    if (raw) { const w = JSON.parse(raw); if (typeof w.balance === "number" && Array.isArray(w.tx)) return w; }
+    if (raw) {
+      const w = JSON.parse(raw);
+      // 第 37 轮存档容错：类型不对就整档回退，流水逐条过滤。
+      if (w && Number.isFinite(w.balance) && Array.isArray(w.tx)) {
+        w.tx = w.tx.filter((t) => t && typeof t === "object" && Number.isFinite(t.delta))
+          .map((t) => ({ date: String(t.date || ""), label: String(t.label || ""), delta: t.delta, balance: Number(t.balance) || 0 }))
+          .slice(0, 30);
+        return w;
+      }
+    }
   } catch (e) {}
   return { balance: WALLET_START, tx: [{ date: todayStr(), label: "初始存款", delta: WALLET_START, balance: WALLET_START }] };
 }
@@ -644,7 +662,18 @@ return spec? personaVariant(ep.personaId, spec): getPersona(ep.personaId);
 function loadCampaign() {
   try {
     const raw = localStorage.getItem(CAMPAIGN_KEY);
-    if (raw) { const c = JSON.parse(raw); if (typeof c.episodeIndex === "number") return c; }
+    if (raw) {
+      const c = JSON.parse(raw);
+      if (c && typeof c === "object" && Number.isFinite(c.episodeIndex)) {
+        return {
+          started: !!c.started,
+          episodeIndex: clamp(Math.floor(c.episodeIndex), 0, 20),
+          completed: Array.isArray(c.completed) ? c.completed.filter((x) => typeof x === "string") : [],
+          memory: Object.assign({ exposed: false, scammed: 0, reported: 0 },
+            c.memory && typeof c.memory === "object" ? c.memory : {}),
+        };
+      }
+    }
   } catch (e) {}
   return { started: false, episodeIndex: 0, completed: [], memory: { exposed: false, scammed: 0, reported: 0 } };
 }
@@ -657,7 +686,20 @@ const WEAK_KEY = "fangpian_weakness_v1";
 function loadWeakness() {
   try {
     const raw = localStorage.getItem(WEAK_KEY);
-    if (raw) { const w = JSON.parse(raw); if (w && typeof w.cats === "object") return w; }
+    if (raw) {
+      const w = JSON.parse(raw);
+      if (w && typeof w === "object" && w.cats && typeof w.cats === "object" && !Array.isArray(w.cats)) {
+        const cats = {};
+        Object.entries(w.cats).forEach(([k, v]) => {
+          if (v && typeof v === "object") cats[k] = { caught: Math.max(0, Number(v.caught) || 0), missed: Math.max(0, Number(v.missed) || 0) };
+        });
+        return {
+          cats,
+          personas: w.personas && typeof w.personas === "object" && !Array.isArray(w.personas) ? w.personas : {},
+          recent: Array.isArray(w.recent) ? w.recent.filter((x) => typeof x === "string").slice(0, 5) : [],
+        };
+      }
+    }
   } catch (e) {}
   return { cats: {}, personas: {}, recent: [] };
 }
@@ -1063,22 +1105,50 @@ function loadStory() {
         // 第 18 轮字段改名迁移：旧存档的 day3Variant / day1Rewarded / beats[].day 直接续上。
         if (parsed.day3Variant && !parsed.branchVariant) s.branchVariant = parsed.day3Variant;
         if (parsed.day1Rewarded && !parsed.introRewarded) s.introRewarded = true;
-        s.beats = parsed.beats.map((b) => {
-          const beat = Object.assign({}, b, { stage: b.stage || b.day });
-          delete beat.day;
-          return beat;
-        });
+        s.beats = parsed.beats
+          .filter((b) => b && typeof b === "object")
+          .map((b) => {
+            const beat = Object.assign({}, b, { stage: b.stage || b.day });
+            delete beat.day;
+            return beat;
+          });
         delete s.day3Variant;
         delete s.day1Rewarded;
         if (!Array.isArray(s.playerMemory)) s.playerMemory = [];
-        s.playerMemory = s.playerMemory.slice(-18);
+        s.playerMemory = s.playerMemory.filter((x) => x && typeof x === "object").slice(-18);
         s.quest = Object.assign({ flaws: 0, evidence: 0, stalled: 0, verifications: 0, reports: 0 }, s.quest || {});
+        ["flaws", "evidence", "stalled", "verifications", "reports"].forEach((k) => {
+          s.quest[k] = Math.max(0, Number(s.quest[k]) || 0);
+        });
+        if (!Array.isArray(s.gateFilled)) s.gateFilled = [];
+        s.gateFilled = s.gateFilled.filter((x) => typeof x === "string");
+        s.gateDone = !!s.gateDone;
         if (!Array.isArray(s.verificationIds)) s.verificationIds = [];
         if (!Array.isArray(s.verificationFacts)) s.verificationFacts = [];
-        if (!s.wechatMessages || typeof s.wechatMessages !== "object") s.wechatMessages = {};
+        s.verificationFacts = s.verificationFacts.filter((x) => typeof x === "string");
+        if (!s.wechatMessages || typeof s.wechatMessages !== "object" || Array.isArray(s.wechatMessages)) s.wechatMessages = {};
+        Object.keys(s.wechatMessages).forEach((k) => {
+          const arr = s.wechatMessages[k];
+          s.wechatMessages[k] = Array.isArray(arr)
+            ? arr.filter((m) => m && typeof m === "object" && typeof m.text === "string")
+                .map((m) => ({ who: m.who === "user" ? "user" : "scammer", text: m.text.slice(0, 500), time: String(m.time || "") }))
+                .slice(-60)
+            : [];
+        });
         if (!Array.isArray(s.callLog)) s.callLog = [];
+        s.callLog = s.callLog.filter((c) => c && typeof c === "object")
+          .map((c) => ({
+            id: String(c.id || ""), name: String(c.name || ""), number: String(c.number || ""),
+            time: String(c.time || ""), type: ["missed", "out", "in"].includes(c.type) ? c.type : "in",
+            detail: c.detail ? String(c.detail) : undefined,
+          })).slice(0, 20);
         if (!Array.isArray(s.smsMessages)) s.smsMessages = [];
-        s.smsMessages = s.smsMessages.filter((m) => m && m.id && m.from && m.body).slice(0, 8);
+        s.smsMessages = s.smsMessages.filter((m) => m && m.id && m.from && m.body)
+          .map((m) => ({
+            id: String(m.id), from: String(m.from), body: String(m.body),
+            preview: m.preview ? String(m.preview) : undefined,
+            time: String(m.time || ""), unread: !!m.unread,
+          })).slice(0, 8);
         if (!Array.isArray(s.moments)) s.moments = [];
         s.moments = s.moments.filter((m) => m && m.kind && m.title && m.text).slice(-24);
          s.scammerState = normalizeScammerState(s.scammerState);
@@ -1661,8 +1731,11 @@ function loadIntroBeatSnapshot() {
     const raw = localStorage.getItem(INTRO_BEAT_KEY);
     if (!raw) return null;
     const snap = JSON.parse(raw);
-    if (!snap || snap.episodeId !== "ep1" || !Array.isArray(snap.uiLog)) return null;
+    if (!snap || typeof snap !== "object" || snap.episodeId !== "ep1" || !Array.isArray(snap.uiLog)) return null;
 if (snap.seed && snap.seed !== currentRun().seed) return null;
+    snap.uiLog = sanitizeUiLog(snap.uiLog);
+    snap.phase = ["opening", "choices", "asking", "askedChoices", "joining", "finished"].includes(snap.phase) ? snap.phase : "opening";
+    snap.asked = !!snap.asked;
     return snap;
   } catch (e) { return null; }
 }
@@ -2177,7 +2250,13 @@ function renderHomeNotifications() {
   // 首页只放最新的两张卡（当前剧情 + 银行到账）；首页不堆通知
   notifications.slice(0, 2).forEach((n) => {
     const card = el("button", "notif-card" + (n.read ? " read" : ""));
-    card.innerHTML = `<span class="notif-app">${n.appIcon || "💬"}</span><span class="notif-body"><span class="notif-title">${n.title}</span><span class="notif-text">${n.body}</span></span><span class="notif-time">${n.time}</span>`;
+    // 第 37 轮 XSS 审计：通知标题/正文一律 textContent，不拼 innerHTML。
+    card.appendChild(el("span", "notif-app", n.appIcon || "💬"));
+    const body = el("span", "notif-body");
+    body.appendChild(el("span", "notif-title", n.title));
+    body.appendChild(el("span", "notif-text", n.body));
+    card.appendChild(body);
+    card.appendChild(el("span", "notif-time", n.time));
     card.addEventListener("click", () => { markNotifRead(n.id); if (n.action) n.action(); });
     stack.appendChild(card);
   });
@@ -2328,10 +2407,18 @@ function renderWechatList() {
     const row = el("button", "app-row");
     const unread = notifications.filter((n) => !n.read && n.contactId === c.id).length;
     const avId = c.id === "teacher" ? "invest" : "user";
-    const added = story.wechatMessages[c.id] || [];
+    const added = Array.isArray(story.wechatMessages[c.id]) ? story.wechatMessages[c.id] : [];
     const last = added[added.length - 1];
-    row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span><span class="app-row-preview"></span></span><span class="app-row-time">${last ? last.time : c.time || ""}</span>${unread ? `<span class="app-badge">${unread}</span>` : ""}`;
-    row.querySelector(".app-row-preview").textContent = last ? last.text : c.preview;
+    // 第 37 轮 XSS 审计：存档里的时间/文本只走 textContent。
+    const av = el("span", "avatar-slot");
+    av.innerHTML = avatarFor(avId, 40);
+    row.appendChild(av);
+    const main = el("span", "app-row-main");
+    main.appendChild(el("span", "app-row-name", c.name));
+    main.appendChild(el("span", "app-row-preview", last ? last.text : c.preview));
+    row.appendChild(main);
+    row.appendChild(el("span", "app-row-time", last ? last.time : c.time || ""));
+    if (unread) row.appendChild(el("span", "app-badge", String(unread)));
     row.addEventListener("click", () => renderWechatChat(c.id));
     list.appendChild(row);
   });
@@ -2409,7 +2496,12 @@ function renderWechatContacts() {
   WECHAT_CONTACTS.forEach((c) => {
     const row = el("button", "app-row");
     const avId = c.id === "teacher" ? "invest" : "user";
-    row.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><span class="app-row-main"><span class="app-row-name">${c.name}</span></span>`;
+    const av = el("span", "avatar-slot");
+    av.innerHTML = avatarFor(avId, 40);
+    row.appendChild(av);
+    const main = el("span", "app-row-main");
+    main.appendChild(el("span", "app-row-name", c.name));
+    row.appendChild(main);
     row.addEventListener("click", () => renderWechatChat(c.id));
     list.appendChild(row);
   });
@@ -2430,7 +2522,18 @@ function renderMoments() {
   posts.forEach((p) => {
     const avId = p.who === "teacher" ? "invest" : p.who === "piglove" ? "piglove" : "user";
     const post = el("div", "moments-post");
-    post.innerHTML = `<span class="avatar-slot">${avatarFor(avId, 40)}</span><div class="app-row-main"><div class="moments-name">${p.name}</div><div class="moments-time">${p.time}</div><div class="moments-text">${p.text}</div><div class="moments-actions"><span>👍 ${p.likes}</span><span>💬 ${p.comments}条评论</span></div></div>`;
+    const av = el("span", "avatar-slot");
+    av.innerHTML = avatarFor(avId, 40);
+    post.appendChild(av);
+    const main = el("div", "app-row-main");
+    main.appendChild(el("div", "moments-name", p.name));
+    main.appendChild(el("div", "moments-time", p.time));
+    main.appendChild(el("div", "moments-text", p.text));
+    const actions = el("div", "moments-actions");
+    actions.appendChild(el("span", "", "👍 " + p.likes));
+    actions.appendChild(el("span", "", "💬 " + p.comments + "条评论"));
+    main.appendChild(actions);
+    post.appendChild(main);
     feed.appendChild(post);
   });
   ["wechatList", "wechatChat", "wechatContactsList", "wechatDiscover", "wechatMe"].forEach((id) => $(id).classList.add("hidden"));
@@ -2542,9 +2645,12 @@ function openPhoneApp() {
     const row = el("button", "app-row");
     const typeLabel = c.type === "missed" ? "未接来电" : c.type === "out" ? "已拨" : "已接";
     const typeIc = c.type === "missed" ? "📵" : c.type === "out" ? "📤" : "📥";
-    row.innerHTML = `<span class="call-ic">${typeIc}</span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview"></span></span><span class="app-row-time">${c.time}</span>`;
-    row.querySelector(".app-row-name").textContent = c.name + " " + typeLabel;
-    row.querySelector(".app-row-preview").textContent = c.detail ? c.number + " · " + c.detail : c.number;
+    row.appendChild(el("span", "call-ic", typeIc));
+    const main = el("span", "app-row-main");
+    main.appendChild(el("span", "app-row-name", c.name + " " + typeLabel));
+    main.appendChild(el("span", "app-row-preview", c.detail ? c.number + " · " + c.detail : c.number));
+    row.appendChild(main);
+    row.appendChild(el("span", "app-row-time", c.time));
     row.addEventListener("click", () => {
       const det = $("phoneDetail");
       det.classList.remove("hidden");
@@ -2721,8 +2827,11 @@ function openTaobaoApp() {
   list.innerHTML = "";
   TAOBAO_ORDERS.forEach((o) => {
     const row = el("button", "app-row");
-    row.innerHTML = `<span class="order-ic">📦</span><span class="app-row-main"><span class="app-row-name"></span><span class="app-row-preview">${currencySymbol()}${o.price.toLocaleString()} · ${o.status}</span></span>`;
-    row.querySelector(".app-row-name").textContent = o.name;
+    row.appendChild(el("span", "order-ic", "📦"));
+    const main = el("span", "app-row-main");
+    main.appendChild(el("span", "app-row-name", o.name));
+    main.appendChild(el("span", "app-row-preview", currencySymbol() + o.price.toLocaleString() + " · " + o.status));
+    row.appendChild(main);
     row.addEventListener("click", () => {
       const det = $("taobaoDetail");
       det.innerHTML = "";
@@ -2776,8 +2885,10 @@ function renderBank() {
   list.innerHTML = "";
   wallet.tx.forEach((t) => {
     const row = el("div", "tx-row");
-    row.innerHTML = `<span class="tx-label"></span><span class="tx-date">${t.date}</span><span class="tx-amount ${t.delta >= 0 ? "in" : "out"}">${t.delta >= 0 ? "+" : "−"}${fmtMoney(Math.abs(t.delta))}</span>`;
-    row.querySelector(".tx-label").textContent = t.label;
+    row.appendChild(el("span", "tx-label", t.label));
+    row.appendChild(el("span", "tx-date", t.date));
+    row.appendChild(el("span", "tx-amount " + (t.delta >= 0 ? "in" : "out"),
+      (t.delta >= 0 ? "+" : "−") + fmtMoney(Math.abs(t.delta))));
     list.appendChild(row);
   });
 }
@@ -2889,7 +3000,16 @@ function showOrder(persona) {
   prefetchDrillOpening(persona);
   $("orderNotice").innerHTML = `<span class="order-notice-ic">💬</span><span><strong>售后消息：</strong>自称客服的人说您有 1,980 元三倍赔偿名额。</span>`;
   $("orderTimeline").innerHTML = `<div class="order-timeline-title">订单进度</div><ul><li>● 12月03日 付款 ¥899.00</li><li>● 12月05日 快递已签收</li><li>● 平台记录：暂无退款或赔偿申请</li></ul>`;
-  $("orderDetailBody").innerHTML = `<p style="margin:0 0 8px">实付款：<strong>¥899.00</strong></p><p style="margin:0 0 8px">订单状态：已签收</p><p style="margin:0 0 8px">退款/赔偿记录：<strong>无</strong></p><p style="margin:0">平台退款只退原支付渠道，不会索要银行卡号和短信验证码。</p>`;
+  // 第 37 轮：不用内联 style 属性（CSP style-src 'self' 会拦），间距走 CSS 类。
+  const odb = $("orderDetailBody");
+  odb.innerHTML = "";
+  [["实付款：", "¥899.00"], ["订单状态：已签收", null], ["退款/赔偿记录：", "无"]].forEach(([label, strong]) => {
+    const p = el("p", "order-detail-line");
+    p.appendChild(document.createTextNode(label));
+    if (strong) p.appendChild(el("strong", "", strong));
+    odb.appendChild(p);
+  });
+  odb.appendChild(el("p", "order-detail-line last", "平台退款只退原支付渠道，不会索要银行卡号和短信验证码。"));
   showScreen("screenOrder");
 }
 
@@ -2962,12 +3082,65 @@ pivotCounts: session.pivotCounts || {},
     localStorage.setItem(DRILL_KEY, JSON.stringify(snap));
   } catch (e) {}
 }
+function sanitizeUiLog(log) {
+  if (!Array.isArray(log)) return [];
+  return log
+    .filter((e) => e && typeof e === "object" && ["scammer", "user", "evidence"].includes(e.kind))
+    .map((e) => ({
+      kind: e.kind,
+      text: typeof e.text === "string" ? e.text.slice(0, 1000) : "",
+      // 证据卡只接受结构化对象且标题/行数有界，渲染走 textContent。
+      ev: e.ev && typeof e.ev === "object" && typeof e.ev.title === "string"
+        ? {
+            type: ["sms", "police-id", "badge", "document", "notice", "image"].includes(e.ev.type) ? e.ev.type : "image",
+            title: e.ev.title.slice(0, 80),
+            lines: Array.isArray(e.ev.lines)
+              ? e.ev.lines.filter((l) => typeof l === "string").map((l) => l.slice(0, 200)).slice(0, 12)
+              : [],
+            real: !!e.ev.real,
+            noJudge: !!e.ev.noJudge,
+            verdict: typeof e.ev.verdict === "string" ? e.ev.verdict.slice(0, 200) : undefined,
+          }
+        : undefined,
+      key: typeof e.key === "string" ? e.key.slice(0, 60) : undefined,
+    }))
+    .slice(-120);
+}
 function loadDrillSnapshot() {
   try {
     const raw = localStorage.getItem(DRILL_KEY);
     if (!raw) return null;
     const snap = JSON.parse(raw);
-    if (!snap || snap.v !== 1 || !snap.personaId || !Array.isArray(snap.uiLog)) return null;
+    // 第 37 轮存档容错：人设必须在白名单里，日志逐条校验，损坏就弃档重开。
+    if (!snap || typeof snap !== "object" || snap.v !== 1 || !getPersona(snap.personaId) || !Array.isArray(snap.uiLog)) return null;
+    snap.uiLog = sanitizeUiLog(snap.uiLog);
+    snap.stepIndex = safeInt(snap.stepIndex, 0, 30, 0);
+    snap.caught = Array.isArray(snap.caught) ? snap.caught.filter((x) => typeof x === "string") : [];
+    snap.txDone = Array.isArray(snap.txDone) ? snap.txDone.filter((x) => Number.isFinite(x)) : [];
+    snap.undercoverSteps = Array.isArray(snap.undercoverSteps) ? snap.undercoverSteps.filter((x) => Number.isFinite(x)) : [];
+    snap.pivotSteps = Array.isArray(snap.pivotSteps) ? snap.pivotSteps.filter((x) => Number.isFinite(x)) : [];
+    snap.slipCaught = Array.isArray(snap.slipCaught) ? snap.slipCaught.filter((x) => typeof x === "string") : [];
+    snap.evidenceJudged = snap.evidenceJudged && typeof snap.evidenceJudged === "object" && !Array.isArray(snap.evidenceJudged) ? snap.evidenceJudged : {};
+    snap.log = Array.isArray(snap.log)
+      ? snap.log.filter((m) => m && typeof m === "object" && typeof m.text === "string")
+          .map((m) => ({ role: m.role === "user" ? "user" : "scammer", text: m.text.slice(0, 1000) })).slice(-40)
+      : [];
+    snap.playerMemory = Array.isArray(snap.playerMemory)
+      ? snap.playerMemory.filter((m) => m && typeof m === "object" && typeof m.quote === "string").slice(-18)
+      : [];
+    snap.verificationFacts = Array.isArray(snap.verificationFacts)
+      ? snap.verificationFacts.filter((x) => typeof x === "string") : [];
+    snap.verificationIds = Array.isArray(snap.verificationIds)
+      ? snap.verificationIds.filter((x) => typeof x === "string") : [];
+    if (snap.variantSpec && typeof snap.variantSpec === "object") {
+      snap.variantSpec = {
+        seed: safeSeed(snap.variantSpec.seed),
+        difficulty: normalizeDifficulty(snap.variantSpec.difficulty),
+        stage: safeInt(snap.variantSpec.stage, 0, 10, 0),
+        amountScale: safeScale(snap.variantSpec.amountScale),
+        lineId: runLineById(snap.variantSpec.lineId).id,
+      };
+    } else snap.variantSpec = null;
     return snap;
   } catch (e) { return null; }
 }
@@ -2980,7 +3153,7 @@ const aiOpts = buildAiSessionOpts();
 session = createSession(snap.personaId, { ai: aiOpts, variant: snap.variantSpec || null, difficulty: snap.difficulty || currentRun().difficulty });
 const persona = session.persona;
 currentPersona = persona;
-  session.stepIndex = snap.stepIndex || 0;
+  session.stepIndex = clamp(snap.stepIndex || 0, 0, Math.max(0, session.steps.length - 1));
   session.score = snap.score || 0;
   session.moneyNet = snap.moneyNet || 0;
   session.paidTotal = snap.paidTotal || 0;
@@ -4450,6 +4623,22 @@ applyRunLine();
   openGateReg();
 }
 
+// 第 37 轮：挑战链接参数白名单。链接是别人发给你的，参数一律不信任：
+// 种子只允许字母数字与 ._-（游戏自己生成的种子就是这个字符集），
+// 局数/阶段钳制范围，金额倍率钳制 0.5–2，线路/难度/人设走既有白名单
+// （runLineById / normalizeDifficulty / getPersona），非法值安全回退经典线。
+function safeSeed(v, fallback) {
+  const s = String(v || "");
+  return /^[A-Za-z0-9._-]{1,80}$/.test(s) ? s : (fallback || "classic-1");
+}
+function safeInt(v, min, max, fallback) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? clamp(n, min, max) : fallback;
+}
+function safeScale(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? clamp(n, 0.5, 2) : 1;
+}
 function challengeUrlForRun(run) {
 const r = run || currentRun();
 const params = new URLSearchParams({
@@ -4501,9 +4690,9 @@ startScenarioById(id, variantSpec);
 }
 function startChallengeRun(params) {
 const line = runLineById(params.get("line") || "classic");
-const seed = String(params.get("seed") || "classic-1").slice(0, 80);
+const seed = safeSeed(params.get("seed"));
 const run = {
-number: Math.max(1, Number(params.get("run")) || 1),
+number: safeInt(params.get("run"), 1, 999, 1),
 seed,
 lineId: line.id,
 difficulty: normalizeDifficulty(params.get("diff")),
@@ -4581,11 +4770,11 @@ pendingChallengeRun = params;
 pendingChallenge = {
 id: params.get("challenge"),
 variant: params.get("seed") ? {
-seed: String(params.get("seed")).slice(0, 80),
+seed: safeSeed(params.get("seed")),
 difficulty: normalizeDifficulty(params.get("diff")),
-stage: Number(params.get("stage")) || 0,
-amountScale: Number(params.get("scale")) || 1,
-lineId: params.get("line") || null,
+stage: safeInt(params.get("stage"), 0, 10, 0),
+amountScale: safeScale(params.get("scale")),
+lineId: runLineById(params.get("line")).id,
 } : null,
 };
 }

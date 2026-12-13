@@ -3,9 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- 第 37 轮安全头（GitHub Pages 只能用 meta）：CSP 只放行自身脚本/样式、
+     data: 图片（分享图/商品图）和 AI 上游一个外联；无内联脚本、无第三方资源。
+     X-Content-Type-Options / frame-ancestors 的 meta 写法浏览器不认，不写假的。 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://hub.oaifree.com; font-src 'self'; media-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <title>呃唔到我</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <!-- 注册入口页：看起来像游戏自己的正常注册（在手机模拟器之外，第一眼就是它） -->
@@ -321,6 +326,13 @@
               <div class="ios-group-foot" id="aiSettings"><div class="ai-note">AI 由游戏专用 API 提供，无需填写。</div><div id="aiStatus" class="ai-status"></div></div>
             </div>
             <div class="ios-group">
+              <div class="ios-group-title">隐私与数据</div>
+              <div class="ios-card">
+                <div class="ios-row ios-row-static"><span class="ios-row-label">🔒 本游戏不收集任何人的信息<span class="ios-row-sub">注册页填的只判断填没填，不保存、不发送</span></span></div>
+              </div>
+              <div class="ios-group-foot">聊天里打的字会发给 AI 生成骗子回复（长数字串进记忆前会打码）；故事进度只存在这台设备的浏览器里。无统计埋点、无第三方追踪。别在游戏里输入真实身份证号、银行卡号或验证码。</div>
+            </div>
+            <div class="ios-group">
               <div class="ios-group-title">钱包</div>
               <div class="ios-card">
                 <button class="ios-row" id="walletResetBtn"><span class="ios-row-label ios-danger">💰 重置钱包</span><span class="ios-chevron">›</span></button>
@@ -374,7 +386,7 @@
   </div>
 </div>
 
-<script src="engine.js?v=29"></script>
-<script src="app.js?v=29"></script>
+<script src="engine.js?v=30"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
