@@ -76,20 +76,25 @@ input { font-family: inherit; }
 /* ---- 第 25 轮：桌面端品牌构图（左品牌 / 中手机 / 右主线） ---- */
 .brand-side { display: none; }
 @media (min-width: 1100px) {
-  .page { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(28px, 4vw, 64px); padding: 28px clamp(28px, 4vw, 72px); }
+  /* 栏距/边距随宽度收缩，中宽段（1100–1400）左右栏不被挤切 */
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3vw, 64px); padding: 24px clamp(20px, 3vw, 72px); }
   .page-head { display: none; } /* 宽屏品牌信息在两侧，顶部标题不再重复 */
+  .stage { width: auto; }
   .brand-side { display: flex; flex-direction: column; min-width: 0; animation: brandSideIn var(--dur-slow) var(--ease-spring) both; }
-  .brand-left { align-items: flex-start; text-align: left; justify-self: end; max-width: 430px; }
+  .brand-left { align-items: flex-start; text-align: left; justify-self: end; max-width: 430px; width: 100%; }
   .brand-right { align-items: stretch; justify-self: start; max-width: 400px; width: 100%; animation-delay: .08s; }
-  .phone { width: min(410px, calc((100dvh - 56px) * 0.4875)); height: min(840px, calc(100dvh - 56px)); }
+  /* 桌面手机用满可用高度且严格保持 390/800 比例。
+     选择器加 .page 前缀提权重：否则会被文件后面同权重的 .phone 基础规则覆盖，
+     实际高度变成 100dvh-132，短视口下手机过矮、内部固定 px UI 被压扁。 */
+  #phone { width: min(400px, calc((100dvh - 48px) * 0.4875)); height: min(820px, calc(100dvh - 48px)); }
 }
 @keyframes brandSideIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 .brand-mark { display: flex; align-items: center; gap: 14px; }
-.brand-logo { width: 54px; height: 54px; filter: drop-shadow(0 10px 24px rgba(245, 158, 11, .35)); }
-.brand-name { font-size: 40px; font-weight: 900; letter-spacing: -.03em; color: #fff; line-height: 1.1; }
-.brand-tagline { margin: 26px 0 0; font-size: clamp(30px, 2.6vw, 40px); font-weight: 900; line-height: 1.28; letter-spacing: -.03em; color: #fff; }
+.brand-logo { width: clamp(42px, 3.6vw, 54px); height: clamp(42px, 3.6vw, 54px); filter: drop-shadow(0 10px 24px rgba(245, 158, 11, .35)); }
+.brand-name { font-size: clamp(30px, 2.6vw, 40px); font-weight: 900; letter-spacing: -.03em; color: #fff; line-height: 1.1; }
+.brand-tagline { margin: 26px 0 0; font-size: clamp(25px, 2.4vw, 40px); font-weight: 900; line-height: 1.28; letter-spacing: -.03em; color: #fff; }
 .brand-tagline::after { content: ""; display: block; width: 56px; height: 5px; margin-top: 20px; border-radius: 99px; background: linear-gradient(90deg, var(--brand-amber), var(--brand-gold)); }
-.brand-sub { margin: 18px 0 0; font-size: 16px; line-height: 1.75; color: rgba(255, 255, 255, .68); max-width: 24em; }
+.brand-sub { margin: 18px 0 0; font-size: clamp(14px, 1.15vw, 16px); line-height: 1.75; color: rgba(255, 255, 255, .68); max-width: 24em; }
 .brand-points { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
 .brand-points span { padding: 7px 13px; border-radius: var(--r-pill); font-size: 13px; font-weight: 750; color: rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .brand-quest {
@@ -101,12 +106,12 @@ input { font-family: inherit; }
   box-shadow: var(--shadow-brand);
 }
 .brand-quest-label { font-size: 12px; font-weight: 900; letter-spacing: .14em; color: #fde68a; }
-.brand-quest-title { margin-top: 8px; font-size: 27px; font-weight: 900; line-height: 1.25; letter-spacing: -.03em; }
+.brand-quest-title { margin-top: 8px; font-size: clamp(21px, 1.9vw, 27px); font-weight: 900; line-height: 1.25; letter-spacing: -.03em; }
 .brand-quest-sub { margin: 10px 0 0; font-size: 14.5px; line-height: 1.7; color: rgba(255, 255, 255, .8); }
 .brand-quest-stats { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
 .brand-quest-stats span { padding: 5px 11px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 800; color: #fff; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .2); }
 .brand-hotline { margin-top: 16px; padding: 18px 22px; border-radius: var(--r-lg); background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.brand-hotline strong { display: block; font-size: 22px; font-weight: 900; letter-spacing: -.02em; color: #fff; }
+.brand-hotline strong { display: block; font-size: clamp(18px, 1.6vw, 22px); font-weight: 900; letter-spacing: -.02em; color: #fff; }
 .brand-hotline span { display: block; margin-top: 5px; font-size: 13px; color: rgba(255, 255, 255, .58); }
 .brand-credit { margin-top: 18px; font-size: 12.5px; letter-spacing: .14em; color: rgba(255, 255, 255, .42); }
 
@@ -1129,4 +1134,47 @@ body.phone-arrival .page { animation: phoneArrival .72s var(--ease-spring) both;
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---- 布局比例修复（fan MacBook 实拍反馈） ----
+   问题：短视口下手机框按比例缩小，但内部 UI 是按 390×800 设计的固定 px，
+   主线卡被 flex 压成一条、剧情卡标题逐字换行、字和图标显得过大。
+   修法：手机设为尺寸容器，内部桌面 UI 按手机实际高度分档紧凑化；
+   桌面内容禁止 flex 压缩（放不下就滚动，绝不压扁卡片）。 */
+#phone { container-type: size; }
+.home-screen > * { flex-shrink: 0; }
+/* 锁屏时状态栏/Home 条与深色壁纸同色，不再露浅色带 */
+.phone-screen:has(#screenLock:not(.hidden)) { background: #16213f; }
+.phone-screen:has(#screenLock:not(.hidden)) .statusbar { color: #fff; }
+.phone-screen:has(#screenLock:not(.hidden)) .home-indicator { background: rgba(255, 255, 255, .55); }
+
+@container (max-height: 740px) {
+  .home-top { padding: 8px 22px 2px; }
+  .home-clock { font-size: 31px; }
+  .home-date { font-size: 12.5px; }
+  .home-wallet { margin-top: 6px; padding: 5px 11px; font-size: 13.5px; }
+  .home-quest { margin-top: 8px; padding: 11px 13px 10px; }
+  .quest-title { font-size: 17.5px; margin-top: 3px; }
+  .quest-progress { margin-top: 6px; font-size: 12px; }
+  .quest-status { font-size: 12px; }
+  .home-notifs, .home-campaign { margin-top: 7px; }
+  .notif-card { padding: 8px 11px; }
+  .home-campaign { padding: 9px 12px; }
+  .campaign-title { font-size: 14.5px; }
+  .campaign-btn { min-height: 42px; }
+  .home-apps { margin-top: 12px; gap: 12px 8px; }
+  .home-app-ic { max-width: 50px; font-size: 24px; border-radius: 12px; }
+  .lock-clock { font-size: 52px; }
+}
+@container (max-height: 640px) {
+  .home-clock { font-size: 27px; }
+  .home-quest { padding: 10px 12px 9px; }
+  .quest-title { font-size: 16px; }
+  .quest-status { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .home-campaign .campaign-sub { display: none; }
+  .campaign-btn { min-height: 40px; }
+  .home-apps { margin-top: 10px; gap: 10px 8px; }
+  .home-app-ic { max-width: 44px; font-size: 21px; border-radius: 11px; }
+  .home-app-name { font-size: 10.5px; }
+  .lock-clock { font-size: 44px; }
 }
